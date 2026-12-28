@@ -39,12 +39,38 @@ export function DecisionRunExplanation({ campaign, result, run, onInspect, disab
 export function DecisionTimeComparison({ campaign, result, scenarioId, sensitivityId }: { campaign: DecisionCampaign; result: DecisionResult; scenarioId: string; sensitivityId: string }) {
   const series = result.runs.filter(item => item.scenarioId === scenarioId && item.sensitivityId === sensitivityId && item.state?.experiment);
   const maxTime = Math.max(1, ...series.map(item => item.state!.experiment!.definition.durationS));
-  const maxCapacity = Math.max(1, ...series.flatMap(item => item.state!.experiment!.metrics.trace.map(point => point.requiredAccelerators)));
-  const colors = ['#a3efd9', '#d4b1ff', '#ffc67e', '#8fbaff'];
-  return <section className="decision-time-comparison" aria-label="Common time comparison" data-testid="decision-time-comparison"><h3>Compare the same declared scenario on evaluation time</h3><p>Scenario {scenarioId} / {sensitivityId}. Horizontal axis: experiment-relative seconds from each run’s evaluation origin. Points are retained canonical observations of useful accelerators; gaps are not padded and lines do not interpolate failures or switch state. Whole-run extrema and integrals are listed separately above.</p>
-    <svg viewBox="0 0 680 200" aria-label="Useful accelerators on a common evaluation-relative time axis"><title>Common experiment-relative time; actual retained useful-service observations</title><path d="M30 20V165H660" stroke="#87a5ad" fill="none"/>{series.map((item, index) => <g key={item.id}>{item.state!.experiment!.metrics.trace.map(point => point.serviceableAccelerators == null ? null : <circle key={point.timeS} cx={30 + point.timeS / maxTime * 620} cy={160 - point.serviceableAccelerators / maxCapacity * 125} r={3 + index} fill="none" stroke={colors[index % colors.length]} strokeWidth="2"/>)}{item.state!.experiment!.definition.disturbances.filter(event => event.kind === 'trip' || event.kind === 'maintenance').map(event => <path key={event.id} d={`M${30 + event.timeS / maxTime * 620} 20V165`} stroke={colors[index % colors.length]} strokeDasharray="4 4" />)}</g>)}<text x="30" y="190" fill="#bad0d3">0 s</text><text x="610" y="190" fill="#bad0d3">{format(maxTime)} s</text></svg>
+  const maxCapacity = Math.max(1, ...series.flatMap(item => item.state!.experiment!.metrics.trace.map(point =>
+    Math.max(point.requiredAccelerators, point.serviceableAccelerators ?? 0))));
+  const colors = ['var(--blue-hour-text)', 'var(--blue-hour-focus)', 'var(--blue-hour-warning)', 'var(--blue-hour-technical)', 'var(--blue-hour-seawater)', '#eaa18c'];
+  const x = (timeS: number) => 52 + timeS / maxTime * 590;
+  const y = (capacity: number) => 166 - capacity / maxCapacity * 138;
+  const label = (id: string) => campaign.candidates.find(candidate => candidate.id === id)?.label ?? id;
+
+  return <section className="decision-time-comparison" aria-label="Common time comparison" data-testid="decision-time-comparison">
+    <h3>Useful accelerators over time</h3>
+    <p>{scenarioId} / {sensitivityId} · Time in experiment-relative seconds from each evaluation origin. Dots show retained observations only. Dashed lines mark trips or maintenance. Gaps are left open. Whole-run extrema and integrals appear above.</p>
+    <ul className="decision-legend">
+      {series.map((item, index) => <li key={item.id}>
+        <span aria-hidden="true" style={{ color: colors[index % colors.length] }}>●</span> {label(item.candidateId)}
+      </li>)}
+    </ul>
+    <svg viewBox="0 0 700 212" aria-label="Useful accelerators on a common evaluation-relative time axis">
+      <title>Retained useful-service observations. See the table below for trace values.</title>
+      {[0, maxCapacity / 2, maxCapacity].map(value => <g key={value}>
+        <path d={`M52 ${y(value)}H642`} stroke="var(--blue-hour-border-strong)" />
+        <text x="40" y={y(value)} textAnchor="end" dominantBaseline="central">{format(value)}</text>
+      </g>)}
+      {[0, maxTime / 2, maxTime].map(timeS =>
+        <text key={timeS} x={x(timeS)} y="198" textAnchor="middle">{format(timeS)} s</text>)}
+      {series.map((item, index) => <g key={item.id} stroke={colors[index % colors.length]}>
+        {item.state!.experiment!.definition.disturbances.filter(event => event.kind === 'trip' || event.kind === 'maintenance').map(event =>
+          <path key={event.id} d={`M${x(event.timeS)} 14V166`} strokeDasharray="4 4" />)}
+        {item.state!.experiment!.metrics.trace.map(point => point.serviceableAccelerators == null ? null :
+          <circle key={point.timeS} cx={x(point.timeS)} cy={y(point.serviceableAccelerators)} r={2 + 2 * (index % colors.length)} fill="none" strokeWidth="1.6"/>)}
+      </g>)}
+    </svg>
     {/* Keyboard users need to scroll this bounded two-dimensional evidence table. */}
     {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-    <section className="decision-evidence-scroll" aria-label="Scrollable scenario alignment and accessible trace values" tabIndex={0}><table><caption>Scenario alignment, disturbance footprint and accessible trace values</caption><thead><tr><th>Candidate / origin</th><th>Duration / warmup s</th><th>Disturbance assets and evaluation time</th><th>Observed values</th></tr></thead><tbody>{series.map((item, index) => { const run = item.state!.experiment!; return <tr key={item.id}><th><span style={{ color: colors[index % colors.length] }}>● </span>{campaign.candidates.find(candidate => candidate.id === item.candidateId)?.label ?? item.candidateId}<br/>{result.provenance} · {item.id}</th><td>{format(run.metrics.elapsedS)} observed / {format(run.definition.durationS)} requested; warmup {format(run.warmup.elapsedS)}, origin {format(run.originTimeS)}</td><td>{run.definition.disturbances.length ? run.definition.disturbances.map(event => `${event.kind} ${event.assetId} at ${event.timeS} s`).join('; ') : 'No disturbance'}</td><td><details><summary>Time s → useful accelerators / max coolant K</summary>{run.metrics.trace.map(point => <p key={point.timeS}>{format(point.timeS)} → {format(point.serviceableAccelerators)} / {format(point.maxCoolantK)}</p>)}</details></td></tr>; })}</tbody></table></section>
+    <section className="decision-evidence-scroll" aria-label="Scrollable scenario alignment and accessible trace values" tabIndex={0}><table><caption>Scenario alignment, disturbance footprint and accessible trace values</caption><thead><tr><th>Candidate / origin</th><th>Duration / warmup s</th><th>Disturbance assets and evaluation time</th><th>Observed values</th></tr></thead><tbody>{series.map((item, index) => { const run = item.state!.experiment!; return <tr key={item.id}><th><span style={{ color: colors[index % colors.length] }}>● </span>{label(item.candidateId)}<br/>{result.provenance} · {item.id}</th><td>{format(run.metrics.elapsedS)} observed / {format(run.definition.durationS)} requested; warmup {format(run.warmup.elapsedS)}, origin {format(run.originTimeS)}</td><td>{run.definition.disturbances.length ? run.definition.disturbances.map(event => `${event.kind} ${event.assetId} at ${event.timeS} s`).join('; ') : 'No disturbance'}</td><td><details><summary>Time s → useful accelerators / max coolant K</summary>{run.metrics.trace.map(point => <p key={point.timeS}>{format(point.timeS)} → {format(point.serviceableAccelerators)} / {format(point.maxCoolantK)}</p>)}</details></td></tr>; })}</tbody></table></section>
   </section>;
 }

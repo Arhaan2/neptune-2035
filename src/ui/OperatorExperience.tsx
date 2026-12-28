@@ -8,13 +8,13 @@ import './visuals/panels-v4.css';
 const number = (value: number | null | undefined, digits = 3) => value == null || !Number.isFinite(value) ? 'unavailable' : value.toLocaleString('en-US', { maximumFractionDigits: digits });
 export type Workspace = 'Explore' | 'Operate' | 'Compare';
 const PURPOSE: Record<Workspace, [string, string]> = {
-  Explore: ['Understand the installed design', 'Select equipment in the scene or asset list. Trace its power and fluid connections, inspect its installed specification, then open Operate to examine a disturbance.'],
-  Operate: ['Follow a disturbance through the system', 'Inspect a recorded fault, its affected domain and the controller response. The current clock belongs to the active simulation; history inspection is a separate view.'],
-  Compare: ['Understand the evaluated decision', 'Declare requirements and scenario coverage before ranking candidates. Inspect whole-run outcomes, exact constraint margins and the included-cost tradeoff.'],
+  Explore: ['Understand the installed design', 'Select equipment on the campus or in Assets. Inspect its connections and specifications. Open Operate to simulate a fault.'],
+  Operate: ['Follow a disturbance through the system', 'Trip an asset and advance the clock to see how the controller responds. Inspect recorded events without changing the active run.'],
+  Compare: ['Understand the evaluated decision', 'Choose a scenario and set your requirements. Run the campaign to compare costs, operating limits and recovery times.'],
 };
 export function WorkspaceGuide({ workspace, onAssets, onEquipment, onCampus }: { workspace: Workspace; onAssets: () => void; onEquipment: () => void; onCampus: () => void }) {
   return <section className="operator-guide" aria-label={`${workspace} workspace guide`}>
-    <div><span className="twin-eyebrow">{workspace.toUpperCase()}</span><h2>{PURPOSE[workspace][0]}</h2><details className="operator-guide-help"><summary>Workspace guidance</summary><p>{PURPOSE[workspace][1]}</p></details></div>
+    <div><span className="twin-eyebrow">{workspace}</span><h2>{PURPOSE[workspace][0]}</h2><p>{PURPOSE[workspace][1]}</p></div>
     <div className="twin-actions"><button onClick={onCampus}>Campus context</button><button onClick={onAssets}>Browse installed assets</button><button onClick={onEquipment}>Inspect selected equipment</button></div>
   </section>;
 }
@@ -44,12 +44,39 @@ export function AssetContext({ design, state, assetId, onSelect, origin = 'simul
 
 export function InspectionContext({ current, display, mode, status, requestedTimeS, resolution, origin, onReturn, onCancel }: { current: SimulationState | null; display: SimulationState | null; mode: string; status: string; requestedTimeS: number | null; resolution: InspectionResolution | null; origin: string; onReturn: () => void; onCancel: () => void }) {
   const relative = display?.experiment?.originTimeS == null ? null : display.timeS - display.experiment.originTimeS;
-  return <section className="inspection-context" data-testid="inspection-context" data-status={status} data-mode={mode} aria-label="Displayed simulation context">
-    <div className="inspection-context-heading"><output className="inspection-mode-status">{mode === 'history' ? 'Inspecting history' : 'Current simulation state'} · {status}</output>{mode === 'history' && <div className="twin-actions"><button onClick={onReturn}>Return to current state</button>{status === 'loading' && <button onClick={onCancel}>Cancel history inspection</button>}</div>}</div>
-    <div className="inspection-clock-context"><span>Current clock: {number(current?.timeS)} s.</span><span>Displayed scene and operating values: {number(display?.timeS)} s{relative === null ? '' : ` · evaluation-relative ${number(relative)} s`}.</span></div>
-    {mode === 'history' && <p className="inspection-boundary-status">Requested event/history time: {number(requestedTimeS)} s. {resolution?.reason ?? 'Resolving the exact engine boundary. Scene and contemporaneous values are unavailable until it resolves.'}</p>}
-    <details className="inspection-provenance"><summary>Source and run context · {origin}</summary><p>Origin: {origin}. Viewing mode: {mode === 'history' ? 'isolated model replay' : 'current model'}.</p><p>Run: <code>{current?.experiment?.definition.id ?? 'legacy / uninstrumented'}</code> · {current?.experiment?.definition.name ?? 'Interactive simulation'} · active lifecycle {current?.experiment?.status ?? 'unrecorded'}.</p>{mode === 'history' && <p>History does not replace, branch or append to the active experiment. Return to current before issuing simulated commands or resuming its clock.</p>}</details>
-  </section>;
+  const history = mode === 'history';
+  const clocks = (
+    <div className="inspection-clock-context">
+      <span>Current clock: {number(current?.timeS)} s.</span>
+      <span>Displayed scene and operating values: {number(display?.timeS)} s{relative === null ? '' : ` · evaluation-relative ${number(relative)} s`}.</span>
+    </div>
+  );
+  return (
+    <section className="inspection-context" data-testid="inspection-context" data-status={status} data-mode={mode} aria-label="Displayed simulation context">
+      {history ? (
+        <>
+          <div className="inspection-context-heading">
+            <output className="inspection-mode-status">Inspecting history · {status}</output>
+            <div className="twin-actions">
+              <button onClick={onReturn}>Return to current state</button>
+              {status === 'loading' && <button onClick={onCancel}>Cancel history inspection</button>}
+            </div>
+          </div>
+          {clocks}
+          <p className="inspection-boundary-status">Requested event/history time: {number(requestedTimeS)} s. {resolution?.reason ?? 'Resolving the exact engine boundary. Scene and contemporaneous values are unavailable until it resolves.'}</p>
+        </>
+      ) : (
+        <strong>Campus metrics · {display ? `${number(display.timeS)} s` : 'loading'}{status === 'cancelled' && ' · History cancelled'}</strong>
+      )}
+      <details className="inspection-provenance">
+        <summary>Source and run context · {origin}</summary>
+        {!history && clocks}
+        <p>Origin: {origin}. Viewing mode: {history ? 'isolated model replay' : 'current model'}.</p>
+        <p>Run: <code>{current?.experiment?.definition.id ?? 'legacy / uninstrumented'}</code> · {current?.experiment?.definition.name ?? 'Interactive simulation'} · active lifecycle {current?.experiment?.status ?? 'unrecorded'}.</p>
+        {history && <p>History does not replace, branch or append to the active experiment. Return to current before issuing simulated commands or resuming its clock.</p>}
+      </details>
+    </section>
+  );
 }
 
 export function OperatorTimeline({ design, source, display, assetId, selectedEventId, resolution, onInspect, onEvent }: { design: Design; source: SimulationState; display: SimulationState | null; assetId: string; selectedEventId: string | null; resolution: InspectionResolution | null; onInspect: (timeS: number, boundary?: 'post' | 'previous') => void; onEvent: (event: OperatorEvent, boundary?: 'post' | 'previous') => void }) {
@@ -63,7 +90,7 @@ export function OperatorTimeline({ design, source, display, assetId, selectedEve
   const maximumTime = samples.at(-1)?.timeS ?? 0;
   const minimumTemperature = Math.min(290, ...samples.map(sample => sample.coolantK)), maximumTemperature = Math.max(320, ...samples.map(sample => sample.coolantK));
   return <section className="operator-timeline twin-card" aria-label="Operate event and history inspection" data-testid="operator-events">
-    <div className="operator-history-strip"><div><span className="twin-eyebrow">RECORDED HISTORY</span><h2>Events, affected assets and exact history</h2><p>{events.length} recorded events · source through {number(source.timeS)} s · displayed {number(display?.timeS)} s</p></div><div className="twin-actions"><label>Inspect history at seconds<input aria-label="Inspect history time in seconds" type="number" min="0" max={source.timeS} step="0.125" value={draft} onChange={event => setDraft(event.target.value)} /></label><button disabled={!draft.trim() || !Number.isFinite(Number(draft)) || Number(draft) < 0 || Number(draft) > source.timeS} onClick={() => onInspect(Number(draft))}>Inspect history time</button></div></div>
+    <div className="operator-history-strip"><div><span className="twin-eyebrow">Recorded history</span><h2>Events, affected assets and exact history</h2><p>{events.length} recorded events · source through {number(source.timeS)} s · displayed {number(display?.timeS)} s</p></div><div className="twin-actions"><label>Inspect history at seconds<input aria-label="Inspect history time in seconds" type="number" min="0" max={source.timeS} step="0.125" value={draft} onChange={event => setDraft(event.target.value)} /></label><button disabled={!draft.trim() || !Number.isFinite(Number(draft)) || Number(draft) < 0 || Number(draft) > source.timeS} onClick={() => onInspect(Number(draft))}>Inspect history time</button></div></div>
     {!source.experiment && <p>Exact historical scenes require a recorded experiment with a saved initial checkpoint. Prepare or load an experiment using the controls below.</p>}
     <details className="operator-event-sequence"><summary>Recorded event sequence ({events.length})</summary><p>Source observation: {source.experiment?.definition.name ?? 'unrecorded simulation'} through {number(source.timeS)} s. Event times are absolute simulation seconds. Selecting one shows the final state after every event and controller transition at that same time. Every recorded event has its own entry, including events sharing one timestamp.</p><ol className="operator-event-list">{events.map(event => <li key={event.id} data-event-id={event.id}><button aria-pressed={event.id === selectedEventId} onClick={() => onEvent(event)}><strong>{number(event.timeS)} s · {event.kind}</strong><span>{event.assetId}</span><small>{event.reason}</small></button></li>)}</ol>{!events.length && <p>No disturbance or controller event has been recorded.</p>}</details>
     {selected && <section className="operator-causal" aria-label="Selected event explanation"><h3>{selected.kind} at {number(selected.timeS)} s</h3><p>{selected.reason}</p><p>Recorded affected assets/domains: {selected.affectedAssetIds.join(', ') || 'unavailable'}. A module-level effect does not establish a separate physical failure for every downstream component.</p><div className="twin-actions"><button onClick={() => onEvent(selected, 'previous')}>Inspect previous committed boundary</button><button onClick={() => onEvent(selected)}>Inspect post-event boundary</button></div>{transition && <><p>Selected transition record {transition.transitionId} · sequence {transition.sequence} · attempt {transition.attemptId ?? 'none'}: {transition.previous} → {transition.status}, reason {transition.reason}.</p><p>This transition’s switch evidence: original {transition.originalClosed ? 'closed' : 'open'}; tie {transition.tieClosed ? 'closed' : 'open'}. The scene shows the final same-time boundary, which may include later transitions.</p><p>Whole-platform electrical admission {number(transition.admittedW)} W; unserved {number(transition.unservedW)} W; decision headroom {number(transition.headroomW)} W; binding resource {transition.bindingResourceId ?? 'none recorded'}. This is the retained decision snapshot, not a new estimate of available donor capacity.</p><p>Original path {transition.originalPath.join(' ← ')}. Donor path {transition.donorPath.join(' ← ')}. Both routes retain the modeled shared shore source.</p></>}{display && <p>At displayed boundary {number(display.timeS)} s: {display.modules.reduce((sum, item) => sum + item.availableAccelerators, 0)} useful accelerators. Direct failed asset IDs: {display.failedAssetIds.join(', ') || 'none recorded'}. Cooling, electrical supply and required networking still jointly limit useful service. Unrecorded causal detail is unavailable.</p>}</section>}

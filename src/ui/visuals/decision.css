@@ -1,0 +1,188 @@
+/* The campaign stays mounted across workspaces and presentation modes.
+   Size the form to its pane, including when the inspector is open. */
+.twin-app .decision-panel {
+  container: decision / inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.twin-app .decision-panel .decision-presets {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 0;
+}
+.twin-app .decision-panel .experiment-fields,
+.twin-app .decision-panel .decision-candidates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.twin-app .decision-panel .experiment-fields {
+  align-items: end;
+}
+/* Keep long native options within the form at enlarged text sizes in WebKit. */
+.twin-app .decision-presets .experiment-fields label { display: block; }
+.twin-app .decision-presets .experiment-fields select { margin-top: 6px; }
+.twin-app .decision-panel .experiment-fields :is(label, select, input) {
+  min-width: 0;
+  width: 100%;
+}
+.twin-app .decision-presets #decision-reset-note {
+  margin: 6px 0 0;
+  color: var(--blue-hour-secondary);
+  font-size: 0.75rem;
+}
+.twin-app .decision-panel .decision-planned-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 14px 0;
+  font-size: 0.8125rem;
+}
+.twin-app .decision-planned-scope strong {
+  color: var(--blue-hour-text);
+}
+.twin-app .decision-panel .decision-run-controls progress {
+  flex: 1 0 100%;
+  height: 4px;
+  accent-color: var(--blue-hour-focus);
+}
+.twin-app .decision-panel .decision-section-heading {
+  padding-top: 14px;
+  border-top: 1px solid var(--blue-hour-border);
+}
+.twin-app .decision-panel .decision-candidates button {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  white-space: normal;
+  min-width: 0;
+  line-height: 1.4;
+  padding: 12px;
+}
+.twin-app .decision-panel .decision-candidates {
+  align-items: stretch;
+}
+.twin-app .decision-candidates small {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--blue-hour-secondary);
+  margin-top: 2px;
+}
+.twin-app .decision-candidates button span:last-child {
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  color: var(--blue-hour-focus);
+}
+.twin-app .decision-panel button[aria-pressed='true'] {
+  border-color: var(--blue-hour-focus);
+}
+.twin-app .decision-panel .decision-requirements {
+  margin: 0;
+  border-top: 0;
+}
+.twin-app .decision-panel .decision-limits {
+  padding-top: 0;
+}
+.twin-app .decision-panel summary {
+  min-height: 44px;
+  padding-block: 12px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.twin-app .decision-requirements p,
+.twin-app .decision-panel .decision-inspection > p {
+  font-size: 0.8125rem;
+  color: var(--blue-hour-secondary);
+}
+.twin-app .decision-panel .decision-inspection,
+.twin-app .decision-panel .decision-recommendation {
+  padding: 14px;
+  border-radius: var(--blue-hour-radius);
+}
+.twin-app .decision-panel .decision-recommendation {
+  border-width: 0 0 0 2px;
+}
+.twin-app .decision-panel .decision-recommendation p {
+  margin-block: 6px;
+}
+.twin-app .decision-panel .decision-preferred strong {
+  color: var(--blue-hour-text);
+}
+.twin-app .decision-panel .decision-assessed-limits summary {
+  color: var(--blue-hour-focus);
+}
+.twin-app .decision-panel .decision-walkthrough {
+  display: flex;
+  align-items: center;
+  gap: 10px 20px;
+}
+.twin-app .decision-walkthrough .twin-actions { flex-shrink: 0; }
+.twin-app .decision-walkthrough p { margin: 0; }
+.twin-app .decision-panel .decision-table {
+  min-width: 1120px;
+  font-size: 0.8125rem;
+}
+.twin-app .decision-panel .decision-table :is(th, td):is(:nth-child(2), :nth-child(n+4):nth-child(-n+7)) {
+  text-align: right;
+}
+.twin-app .decision-panel .decision-table details { text-align: left; }
+.twin-app .decision-panel .decision-table th button {
+  display: block;
+  margin-top: 8px;
+}
+.twin-app .decision-panel tbody th { color: var(--blue-hour-text); }
+.twin-app .decision-panel thead th {
+  background: var(--blue-hour-panel-raised);
+  color: var(--blue-hour-secondary);
+}
+.twin-app .decision-files .twin-actions { align-items: flex-end; }
+.twin-app .decision-panel .decision-import,
+.twin-app .decision-panel .decision-import input[type='file'] {
+  min-width: 0;
+  width: min(16rem, 100%);
+  max-width: 100%;
+}
+
+.twin-app .decision-legend {
+  display: flex;
+  gap: 6px 18px;
+  flex-wrap: wrap;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+.twin-app .decision-time-comparison svg {
+  display: block;
+  margin-bottom: 12px;
+  font-size: clamp(11px, calc(30px - 2cqi), 26px);
+  fill: var(--blue-hour-secondary);
+}
+
+@container decision (max-width: 46rem) {
+  .twin-app .decision-panel .decision-presets .experiment-fields,
+  .twin-app .decision-panel .decision-candidates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .twin-app .decision-panel .decision-requirements .experiment-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .twin-app .decision-panel .decision-walkthrough {
+    flex-direction: column;
+    align-items: start;
+  }
+  .twin-app .decision-panel .decision-inspection { padding-inline: 10px; }
+}
+@container decision (max-width: 32rem) {
+  .twin-app .decision-panel .decision-requirements .experiment-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .twin-app .decision-panel .decision-heading,
+  .twin-app .decision-panel .decision-section-heading {
+    gap: 4px;
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .twin-app .decision-panel .decision-heading > p { max-width: none; }
+  .twin-app .decision-panel .twin-actions > :is(button, label) { width: 100%; }
+}

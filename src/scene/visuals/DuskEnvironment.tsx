@@ -17,13 +17,15 @@ const skyRadiance = /* glsl */ `
   uniform vec3 zenith;
   uniform vec3 horizon;
   uniform vec3 lowSky;
+  const vec3 twilight = vec3(-0.88, 0.035, -0.47);
   vec3 duskRadiance(vec3 direction) {
     float height = max(direction.y, 0.0);
-    vec3 sky = mix(horizon, zenith, smoothstep(0.0, 0.7, height));
+    float haze = exp(-height * 5.5);
+    vec3 sky = mix(zenith, horizon, haze);
     sky = mix(lowSky, sky, smoothstep(-0.16, 0.02, direction.y));
-    // A broad cool afterglow; no bright sun disk or orange sunset.
-    float glow = pow(max(dot(direction, normalize(vec3(-0.7, 0.08, -0.6))), 0.0), 8.0);
-    sky += vec3(0.035, 0.04, 0.045) * glow * exp(-height * 6.0);
+    // The same horizon light appears in the sky, on the water and in metal.
+    float glow = pow(max(dot(direction, twilight), 0.0), 12.0);
+    sky += vec3(0.41, 0.27, 0.19) * glow * haze * haze;
     return sky;
   }
 `;
@@ -55,6 +57,12 @@ function makeSkyMaterial(reflectionFill = false) {
       void main() {
         vec3 direction = normalize(vDirection);
         vec3 radiance = duskRadiance(direction);
+        // Shallow layers of marine haze, fixed to the horizon as the view turns.
+        float drift = 0.009 * sin(7.0 * direction.x + 4.0 * direction.z)
+                    + 0.003 * sin(21.0 * direction.z - 13.0 * direction.x);
+        float band = direction.y + drift;
+        radiance *= 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.022, abs(band - 0.065)))
+                        - 0.08 * (1.0 - smoothstep(0.0, 0.008, abs(band - 0.039)));
         // Wide, soft studio-like sky fill gives brushed metal a readable highlight.
         // This is prepared once in the local reflection map, never rendered per asset.
         float softbox = pow(max(dot(direction, normalize(vec3(-0.6, 0.75, 0.25))), 0.0), 10.0);
@@ -123,29 +131,31 @@ const oceanFragment = /* glsl */ `
   uniform vec3 waterTint;
   varying vec3 vWorldPosition;
   ${skyRadiance}
-  // Analytic ripple slopes avoid textures, noisy vertex displacement, and moving
-  // the canonical waterline. Fade frequencies before they become subpixel.
-  float filteredWave(vec2 direction, float frequency, float speed, float strength) {
-    vec2 perpendicular = vec2(-direction.y, direction.x);
-    float meander = sin(dot(vWorldPosition.xz, perpendicular) * 0.23 + time * 0.035) * 3.5;
-    meander += sin(dot(vWorldPosition.xz, direction + perpendicular) * 0.117 - time * 0.017) * 2.0;
-    float phase = dot(vWorldPosition.xz, direction) * frequency + meander + time * speed;
-    float filtering = 1.0 - smoothstep(0.45, 2.0, fwidth(phase));
-    return cos(phase) * strength * filtering;
+  // Four lattice samples in parallel. Smoothly fade the slopes before the
+  // sample spacing becomes subpixel, leaving the horizon and waterline stable.
+  float ripples(vec2 p) {
+    vec2 cell = floor(p);
+    vec2 t = smoothstep(vec2(0.0), vec2(1.0), fract(p));
+    vec4 n = fract(dot(cell, vec2(0.1031, 0.1137)) + vec4(0.0, 0.1031, 0.1137, 0.2168));
+    n *= n + 33.33;
+    n = fract(n * (n + n)) - 0.5;
+    vec2 row = mix(n.xz, n.yw, t.x);
+    vec2 width = fwidth(p);
+    return mix(row.x, row.y, t.y) * (1.0 - smoothstep(0.28, 1.25, max(width.x, width.y)));
   }
   void main() {
-    float a = filteredWave(vec2(0.94, 0.34), 1.3, 0.32, 0.016);
-    float b = filteredWave(vec2(-0.4, 0.92), 2.1, -0.24, 0.012);
-    float c = filteredWave(vec2(0.7, -0.71), 3.8, 0.42, 0.008);
-    vec3 normal = normalize(vec3(a * 0.94 - b * 0.4 + c * 0.7, 1.0, a * 0.34 + b * 0.92 - c * 0.71));
+    vec2 wind = mat2(0.96, 0.28, -0.28, 0.96) * vWorldPosition.xz;
+    float swell = ripples(wind * vec2(0.22, 0.68) + vec2(0.0, time * 0.12));
+    float chop = ripples(wind * vec2(0.83, 1.75) + vec2(time * 0.16, -time * 0.12));
+    vec3 normal = normalize(vec3(0.10 * chop, 1.0, 0.09 * swell + 0.075 * chop));
     vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
     vec3 reflected = reflect(-viewDirection, normal);
-    float fresnel = 0.035 + 0.5 * pow(1.0 - max(dot(viewDirection, normal), 0.0), 4.0);
+    float fresnel = 0.028 + 0.85 * pow(1.0 - max(dot(viewDirection, normal), 0.0), 4.2);
     vec3 reflection = duskRadiance(reflected);
-    vec3 color = mix(waterTint * (0.85 + normal.y * 0.3), reflection, fresnel);
+    vec3 color = mix(waterTint * vec3(1.0, 1.65, 1.55), reflection, fresnel);
     // Restrained broad sheen, with no hard mirror or synthetic reflected campus.
-    vec3 halfVector = normalize(viewDirection + normalize(vec3(-0.6, 0.8, 0.3)));
-    color += vec3(0.035, 0.048, 0.058) * pow(max(dot(normal, halfVector), 0.0), 90.0);
+    float sheen = pow(max(dot(reflected, twilight), 0.0), 72.0);
+    color += vec3(0.17, 0.15, 0.13) * sheen;
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>

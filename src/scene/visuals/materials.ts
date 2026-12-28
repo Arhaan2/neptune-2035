@@ -1,4 +1,5 @@
 import type { Asset, EquipmentState } from '../../twin/types';
+import type { MeshStandardMaterial } from 'three';
 
 /** Art-direction values only: these are not measured material properties. */
 export const BLUE_HOUR = Object.freeze({
@@ -90,6 +91,45 @@ const ASSET_FAMILIES: Record<Asset['type'], keyof typeof MATERIALS> = {
 export function assetSurface(type: Asset['type']): SurfacePreset {
   return { ...MATERIALS[ASSET_FAMILIES[type]] };
 }
+
+// Local shading on the existing skin. Preserve the state tint, X-ray
+// opacity, intersections and geometry inventory, even for a full campus.
+type Finish = MeshStandardMaterial['onBeforeCompile'];
+function shadeSurface(shader: Parameters<Finish>[0], shading: string) {
+  shader.vertexShader = `varying vec3 vSkin;\n` + shader.vertexShader.replace(
+    '#include <begin_vertex>',
+    '#include <begin_vertex>\nvSkin = vec3(uv, normal.y);',
+  );
+  shader.fragmentShader = `varying vec3 vSkin;\n` + shader.fragmentShader.replace(
+    '#include <color_fragment>',
+    `#include <color_fragment>\n${shading}`,
+  );
+}
+
+export const marineFinish: Finish = (shader) => {
+  shadeSurface(shader, /* glsl */ `
+      // Grazing light around the deck edge and falloff down to the water.
+      vec2 inset = min(vSkin.xy, 1.0 - vSkin.xy) * vec2(2.0, 1.0);
+      float rim = 1.0 - smoothstep(0.0, 0.028, min(inset.x, inset.y));
+      float deck = 0.75 + 0.50 * rim + 0.15 * vSkin.y;
+      float side = mix(0.35, 1.5, smoothstep(0.1, 1.0, vSkin.y));
+      diffuseColor.rgb *= mix(side, deck, step(0.5, vSkin.z));`);
+};
+
+export const moduleFinish: Finish = (shader) => {
+  shadeSurface(shader, /* glsl */ `
+      // Eight bays coincide with the existing roof strips. Fade the narrow
+      // joints when a bay projects to fewer than two pixels.
+      float bay = vSkin.x * 8.0;
+      float footprint = max(0.001, fwidth(bay));
+      float seam = 1.0 - smoothstep(0.0, 0.055 + footprint, abs(fract(bay + 0.5) - 0.5));
+      seam *= 1.0 - smoothstep(0.10, 0.50, footprint);
+      float edge = min(vSkin.y, 1.0 - vSkin.y);
+      float roof = (1.0 - 0.50 * seam) * mix(0.45, 1.0, smoothstep(0.02, 0.09, edge));
+      float wall = (1.0 - 0.24 * seam) * mix(0.36, 0.82, vSkin.y);
+      wall *= mix(0.36, 1.0, smoothstep(0.05, 0.14, edge));
+      diffuseColor.rgb *= mix(wall, roof, smoothstep(0.3, 0.9, vSkin.z));`);
+};
 
 /** Selection has its own outline and never replaces equipment-state color. */
 export function stateColor(

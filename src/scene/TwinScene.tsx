@@ -41,7 +41,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { BlueHourEnvironment } from './visuals/DuskEnvironment';
 import { coolingViewDirection, equipmentFrame } from './visuals/equipmentFraming';
-import { BLUE_HOUR, assetSurface, stateColor } from './visuals/materials';
+import { BLUE_HOUR, assetSurface, marineFinish, moduleFinish, stateColor } from './visuals/materials';
 import { VisualKitCache } from './visuals/kitCache';
 import { AuthoredEquipment, visualKitDiagnostic, type KitDiagnostic, type KitStatus } from './visuals/AuthoredEquipment';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
@@ -178,6 +178,8 @@ function Instances({
     >
       <meshStandardMaterial
         key={opacity < 1 ? 'transparent' : 'opaque'}
+        {...(!surface && assets[0].type === 'module' && { onBeforeCompile: moduleFinish })}
+        {...(['platform', 'hull'].includes(assets[0].type) && { onBeforeCompile: marineFinish })}
         color="white"
         roughness={material.roughness}
         metalness={material.metalness}
@@ -309,6 +311,7 @@ function ModuleStructure({
       <meshStandardMaterial
         key={opacity < 1 ? 'transparent' : 'opaque'}
         {...assetSurface(key === 'floor' || key === 'aisle' ? 'platform' : 'module')}
+        {...(key === 'roof' && { onBeforeCompile: moduleFinish })}
         color={stateColor(state, assetSurface(key === 'floor' || key === 'aisle' ? 'platform' : 'module').color)}
         transparent={opacity < 1}
         opacity={opacity}
@@ -1799,15 +1802,10 @@ export default function TwinScene(input: TwinSceneProps) {
         {kitStatus === 'loading' ? 'Loading equipment detail · envelopes remain interactive' : 'Equipment detail unavailable for some assets · procedural view active'}
       </output>}
       <div className="twin-scale-caption">
-        <span>1 UNIT = 1 m</span>
-        <span>
-          {props.design.modules.length.toLocaleString()} /{' '}
-          {props.design.modules.length.toLocaleString()} modules
-        </span>
-        <span>
-          LOD: {moduleSpec?.rackCount ?? 0} racks · {moduleSpec?.nodeCount ?? 0}{' '}
-          nodes · 1 selected module
-        </span>
+        <span>1 unit = 1 m</span>
+        {moduleSpec && <span>
+          Selected module · {moduleSpec.rackCount} {moduleSpec.rackCount === 1 ? 'rack' : 'racks'} · {moduleSpec.nodeCount} {moduleSpec.nodeCount === 1 ? 'node' : 'nodes'}
+        </span>}
         {kitStatus === 'ready' && <output data-testid="visual-kit-status" data-status="ready">Authored equipment · illustrative exterior</output>}
       </div>
       <details className="twin-route-legend" aria-label="Connection colors">
