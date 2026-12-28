@@ -19,6 +19,7 @@ import { counterfactualDefinition } from '../twin/experiment/runner';
 import { createExperimentDefinition } from '../twin/experiment/definition';
 import { REFERENCE_CATALOG, resolveSpecification, roleForAsset, equipmentFor, updateEconomicAssumptions, installedEquipmentIdentity, engineeringIdentity } from '../twin/catalog/equipment';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   Activity,
   ArrowRightLeft,
@@ -1062,9 +1063,11 @@ export default function TwinApp() {
         <nav ref={panelNav} className="twin-panel-nav" aria-label="Working panels" hidden={presentationFocus} data-layout-control>
           {panels.map(({ id, title, short, icon: Icon }) =>
             <button type="button" key={id} aria-label={title} title={title} aria-pressed={panelOpen && detail === id} aria-controls={`panel-${id}`} onClick={(event) => {
-              openPanel(id);
-              // Keyboard users can enter the panel without tabbing through the entire simulation.
-              if (event.detail === 0) requestAnimationFrame(() => dockHeading.current?.focus());
+              if (event.detail !== 0) return openPanel(id);
+              // Reveal the heading before moving focus. Deferring to the next frame
+              // can steal the user's next keystroke from a panel control.
+              flushSync(() => openPanel(id));
+              dockHeading.current?.focus();
             }}>
               <Icon size={20} aria-hidden="true" /><span>{short}</span>
             </button>)}
