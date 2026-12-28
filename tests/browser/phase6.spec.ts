@@ -170,6 +170,22 @@ test('PH6 E all81 paired assumption cells execute through the bounded native wor
   await evidence(info, 'phase6-native-complete-paired-sensitivity', campaign, observed);
 });
 
+test('PH6 nominal assessed limits keep the evaluated allowance when the draft changes', async ({ page }) => {
+  await setup(page);
+  await page.getByLabel('Decision fixture', { exact: true }).selectOption('nominal');
+  const thermal = page.getByLabel('Decision thermal violation seconds', { exact: true });
+  await thermal.fill('5');
+  await button(page, 'Start decision campaign').click();
+  await expect(page.getByTestId('decision-coverage')).toHaveAttribute('data-status', 'completed');
+  const limits = page.getByTestId('decision-recommendation').locator('.decision-assessed-limits');
+  await limits.locator('summary').click();
+  const nominal = limits.getByRole('listitem').filter({ hasText: 'nominal · thermal-duration' });
+  await expect(nominal).toContainText('0 ≤ 5 s');
+  await thermal.fill('7');
+  await expect(page.getByTestId('decision-stale')).toBeVisible();
+  await expect(nominal).toContainText('0 ≤ 5 s');
+});
+
 test('PH6 E frozen50millionUSD budget passes central and rejects the upper included-cost bound in the UI', async ({ page }, info) => {
   const observed = observe(page); await setup(page);
   await withVisibleControl(page, page.getByLabel('Decision fixture', { exact: true }), control => control.selectOption('nominal'));

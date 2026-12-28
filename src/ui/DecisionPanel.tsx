@@ -181,12 +181,12 @@ export function DecisionPanel({hidden, activeDesign, state, busy, onLoad, onRun,
         </p> : <p>No compliant recommendation is available.</p>}
         {result.ranking.winnerIds.map(id => {
           const row = result.evaluations.find(item => item.candidateId === id && item.sensitivityId === 'central');
-          const limits = row?.requirements.filter(item => item.class === 'operating' && item.scenarioId !== 'nominal');
+          const limits = row?.requirements.filter(item => item.class === 'operating');
           return <details className="decision-assessed-limits" key={id}>
             <summary>Assessed limits for {evidenceCampaign.candidates.find(item => item.id === id)?.label ?? id}</summary>
             {limits?.length ? <ul>{limits.map((item, index) => <li key={index}>
-              {item.scenarioId} · {item.id} · {format(item.actual)} ≤ {format(item.threshold)} {item.unit} · margin {format(item.margin)} ({item.status})
-            </li>)}</ul> : <p>Zero nominal unmet demand and thermal violation required. Inspect full constraint margins below.</p>}
+              {item.scenarioId} · {item.id} · {format(item.actual)} {item.operator === '<=' ? '≤' : item.operator} {format(item.threshold)} {item.unit} · margin {format(item.margin)} ({item.status})
+            </li>)}</ul> : <p>No operating limits recorded for this candidate.</p>}
           </details>;
         })}
         <p>{result.sensitivityConclusion}</p>{evidenceCampaign.scenarios.every(item => item.kind === 'nominal') && <p>Nominal-only coverage: this is not a fault-resilience recommendation.</p>}
