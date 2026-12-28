@@ -70,8 +70,7 @@ test('public prototype scene, normal operation, persistence and mobile layout', 
   await info.attach('runtime', { body: JSON.stringify({ workers, errors }), contentType: 'application/json' });
 });
 
-test('public prototype large-campus functional Step 10s', async ({ page, browserName }, info) => {
-  test.skip(browserName !== 'firefox', 'One focused large-campus check on the previously affected browser.');
+test('public prototype large-campus functional Step 10s', async ({ page }, info) => {
   test.setTimeout(180_000);
   const { errors } = observe(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });

@@ -66,6 +66,12 @@ const exclusions = observed.filter((x) =>
   x.results.some((r) => r.status === 'skipped'),
 );
 const errors = [];
+// Removing an engine from discovery must not make a missing campus run pass.
+for (const project of ['chromium', 'firefox', 'webkit']) {
+  const key = JSON.stringify([project, 'prototype.spec.ts', 'public prototype large-campus functional Step 10s']);
+  if (!expected.some((item) => item.key === key))
+    errors.push({ kind: 'missing-campus-test', key });
+}
 for (const item of expected)
   if (counts.get(item.key) !== 1)
     errors.push({
@@ -82,17 +88,11 @@ for (const item of observed) {
       key: item.key,
       results: item.results,
     });
-  if (item.results[0]?.status === 'skipped') {
-    if (
-      !['chromium', 'webkit'].includes(item.project) ||
-      item.title !== 'public prototype large-campus functional Step 10s'
-    )
-      errors.push({ kind: 'unauthorized-exclusion', key: item.key });
-  } else if (item.results[0]?.status !== 'passed' || item.status !== 'expected')
+  if (item.results[0]?.status === 'skipped')
+    errors.push({ kind: 'unauthorized-exclusion', key: item.key });
+  else if (item.results[0]?.status !== 'passed' || item.status !== 'expected')
     errors.push({ kind: 'failed', ...item });
 }
-if (exclusions.length !== 2)
-  errors.push({ kind: 'exclusion-set-changed', exclusions });
 const receipt = {
   schemaVersion: 1,
   at: new Date().toISOString(),
