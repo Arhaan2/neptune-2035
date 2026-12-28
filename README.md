@@ -46,7 +46,8 @@ In this [24-accelerator example](docs/phase-6/DEMONSTRATIONS.md), Generation III
 
 - **Implemented.** The simulation connects installed equipment to power, cooling and network behavior. It supports fault recovery, whole-run metrics, read-only observations, replay and reproducible exports. See the [model cards](docs/v2/MODELS.md) and [data contract](docs/v2/DATA.md).
 - **Bounded.** [Compare](docs/phase-6/CONTRACT.md) ranks only the tested designs by included cost for a fixed workload or by passing workload under a supply ceiling. The sizing menu tests six workloads from 8 to 48 accelerators. Each campaign run covers at most 120 simulated seconds. See [campaign scale #16](https://github.com/Arhaan2/neptune-2035/issues/16) and [cost assumptions #20](https://github.com/Arhaan2/neptune-2035/issues/20).
-- **Pending.** Firefox runs the large-campus **Step 10s** test. [Issue #14](https://github.com/Arhaan2/neptune-2035/issues/14) tracks the Chromium and WebKit exclusions. [Storage timing #15](https://github.com/Arhaan2/neptune-2035/issues/15) and [physical validation #19](https://github.com/Arhaan2/neptune-2035/issues/19) remain open. Broader equipment authoring and full accessibility certification are outside the accepted scope.
+- **Campus scale.** Chromium, Firefox and WebKit exercise **Step 10s** on the 500,000-accelerator design (391 modules). The separate million-accelerator check runs the worker for one second plus a one-second continuation. See the [measured operating limits](docs/CAMPUS-STEP.md) for timing, memory and scope.
+- **Pending.** [Storage timing #15](https://github.com/Arhaan2/neptune-2035/issues/15) and [physical validation #19](https://github.com/Arhaan2/neptune-2035/issues/19) remain open. Broader equipment authoring and full accessibility certification are outside the accepted scope.
 
 ## Run locally
 
