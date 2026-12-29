@@ -1,46 +1,106 @@
 # NEPTUNE
 
-[Open NEPTUNE](https://arhaan2.github.io/neptune-2035/) · [Visual V6 release](https://github.com/Arhaan2/neptune-2035/releases/tag/visual-v6-2026-10-15) · [Phase 8 verification](https://github.com/Arhaan2/neptune-2035/releases/tag/phase-8-2026-09-11) · [Project tracker #9](https://github.com/Arhaan2/neptune-2035/issues/9)
+[Open NEPTUNE](https://arhaan2.github.io/neptune-2035/) · [Screenshots](#screenshots) · [Current release](#current-release) · [Rollback](#rollback) · [Run locally](#run-locally) · [Project tracker](https://github.com/Arhaan2/neptune-2035/issues/9)
 
-NEPTUNE simulates a modular offshore AI data center. Explore a 3D campus, trip a pump or power feeder, and compare how different designs keep compute available during a failure.
+NEPTUNE simulates a modular offshore AI data center. Explore the 3D campus, trip a pump or power feeder, and compare how much compute each design keeps available during a failure.
 
 **Simulated, design-stage prototype. Physical validation is pending.**
 
+![Explore shows the eight-module offshore campus, the selected duty pump, the simulation clock and campus metrics.](docs/visuals/workspace-redesign/explore-1440.png)
+
+## Try a failure scenario
+
+1. In **Explore**, open **Cooling close-up** (**Cooling** on phones) to see the pump, plate heat exchanger and coolant distribution unit. The inspector shows the selected asset and its operating state.
+2. In **Operate**, choose **Trip selected asset**, then **Step 10s**. Inspect the event history, return to the current state and choose **Restore selected asset**. On smaller screens, expand the inspector to reach the asset and boundary controls and collapse it to reach the clock.
+3. In **Compare**, select **A · Eligible feeder fault** and keep the default settings. Choose **Start decision campaign** to evaluate three designs under two scenarios. This comparison uses its own inputs, independent of the pump fault.
+4. When all six runs finish, choose **Start result walkthrough**, then **Play presentation**. **Presentation focus** keeps the playback controls visible while hiding the surrounding panels.
+
+In this [24-accelerator example](docs/phase-6/DEMONSTRATIONS.md), Generation III power transfer reduces the interruption from 10 to 2.375 seconds. That meets the campaign’s three-second limit. The walkthrough still shows **FAIL** for the stricter zero-outage test.
+
+## Screenshots
+
+These captures show the live workspace redesign on December 29, 2026. Select a phone image to enlarge it or use the links for each viewport. Sizes are in CSS pixels.
+
+<p>
+  <a href="docs/visuals/workspace-redesign/explore-390.png"><img src="docs/visuals/workspace-redesign/explore-390.png" width="31%" alt="Explore on a phone with camera controls and Step 10s above the collapsed inspector."></a>
+  <a href="docs/visuals/workspace-redesign/operate-390.png"><img src="docs/visuals/workspace-redesign/operate-390.png" width="31%" alt="Operate on a phone with the duty pump’s trip and restore actions above boundary commands."></a>
+  <a href="docs/visuals/workspace-redesign/compare-390.png"><img src="docs/visuals/workspace-redesign/compare-390.png" width="31%" alt="Compare on a phone with the feeder fault preset, cost objective and six planned runs."></a>
+</p>
+
+| Viewport | Full-size screenshots |
+| --- | --- |
+| Desktop · 1440 × 900 | [Explore](docs/visuals/workspace-redesign/explore-1440.png) · [Operate](docs/visuals/workspace-redesign/operate-1440.png) · [Compare](docs/visuals/workspace-redesign/compare-1440.png) |
+| Tablet · 768 × 1024 | [Explore](docs/visuals/workspace-redesign/explore-768.png) · [Operate](docs/visuals/workspace-redesign/operate-768.png) · [Compare](docs/visuals/workspace-redesign/compare-768.png) |
+| Phone · 390 × 844 | [Explore](docs/visuals/workspace-redesign/explore-390.png) · [Operate](docs/visuals/workspace-redesign/operate-390.png) · [Compare](docs/visuals/workspace-redesign/compare-390.png) |
+
 ## Current release
 
-[Visual V6](docs/visuals/V6-VALIDATION.md) went live on October 15, 2026 UTC. The [V7 showcase](https://github.com/Arhaan2/neptune-2035/releases/tag/showcase-v7-2026-10-15) contains recordings of that same build. Check the [live release record](https://arhaan2.github.io/neptune-2035/release.json) for the exact deployment.
+The [workspace redesign](https://github.com/Arhaan2/neptune-2035/pull/32) went live on **December 29, 2026 at 03:00 UTC**. The [live release record](https://arhaan2.github.io/neptune-2035/release.json) identifies the build as `workspace-redesign`.
 
 | Identifier | What it describes |
 | --- | --- |
-| [`main`](https://github.com/Arhaan2/neptune-2035/tree/main) | Current development source and default branch. The deployed V6 source is [`98cb64c`](https://github.com/Arhaan2/neptune-2035/commit/98cb64c5eb6f8e38a6a553e6515a189ee4e0f828). |
-| `codex/pages` | GitHub Pages publishes the static files from this branch's root. [`83567fe`](https://github.com/Arhaan2/neptune-2035/commit/83567feec2d00eed24a71852650b43e67afd4435) includes the [preserved v2 preview](https://arhaan2.github.io/neptune-2035/v2-preview/). |
-| `codex/neptune` | Historical source baseline, retained for reference. |
-| [Package](package.json) `2.0.0-rc.1` | Application version. The browser title still uses “NEPTUNE v2”. |
-| [Solver](src/twin/types.ts) `2.3.1` | Numerical model version. [Phase 8](docs/phase-8/CONTRACT.md) verified software behavior and corrected the heat exchanger calculation. |
-| [Build manifest](https://arhaan2.github.io/neptune-2035/build-manifest.json) | Deployed manifest SHA-256 `b279ef530797a1a5eaf172a2dc189134b90d760d9165d77d0f078af449d28f1e` |
+| [`main`](https://github.com/Arhaan2/neptune-2035/tree/main) | Default development branch. The deployed source is [`af1a7d1`](https://github.com/Arhaan2/neptune-2035/commit/af1a7d106c8d3c4ca36a2e4b99bd4bc9fa194ae9). |
+| `codex/pages` | GitHub Pages serves [`7cfdf6d`](https://github.com/Arhaan2/neptune-2035/commit/7cfdf6de1a68adfa143e9952a5c49baff193c156) from the branch root. It preserves the [separate v2 preview](https://arhaan2.github.io/neptune-2035/v2-preview/). Merging into `main` does not publish the site. |
+| [`codex/neptune`](https://github.com/Arhaan2/neptune-2035/tree/codex/neptune) | Historical source baseline, retained for reference. |
+| [Package](package.json) `2.0.0-rc.1` | Application version. The browser title uses “NEPTUNE v2”. |
+| [Solver](src/twin/types.ts) `2.3.1` | Numerical model version. The redesign retains project schema 3. [Phase 8](docs/phase-8/CONTRACT.md) verified software behavior and corrected the heat exchanger calculation. |
 
-A merge into `main` leaves the live site unchanged. The [release and rollback procedure](docs/phase-8/RELEASE.md) promotes the tested build or restores a verified prior build in a new commit on `codex/pages`, preserving the preview and unrelated files.
+### Verification results
+
+[GitHub Actions](https://github.com/Arhaan2/neptune-2035/actions/runs/52415972476) passed all 14 jobs, including 994 unit and telemetry tests, numerical and historical checks, and 285 browser cases. The deployment used that tested build. All 51 compiled and static files and the [build manifest](https://arhaan2.github.io/neptune-2035/build-manifest.json) matched the CI archive byte for byte. Only the production release metadata changed.
+
+**The live site passed all 285 Playwright cases** with one worker, no retries and no skips. Each browser also ran **Step 10s** on the 500,000-accelerator campus as part of that suite.
+
+| Engine | Tests | Step 10s |
+| --- | ---: | ---: |
+| Chromium 153.0.8010.12 | 95/95 | 2.498 s |
+| Firefox 155.0 | 95/95 | 4.033 s |
+| WebKit 26.6 | 95/95 | 2.656 s |
+
+Each time is one wall-clock observation from pressing **Step 10s** until the 391-module simulation advanced ten seconds and was ready again. Performance varies by device. The tests used desktop, tablet and phone viewports. Native Safari and physical phones were outside this run.
+
+Before and after the live suite, all 108 public files matched the staged bytes. Both `.nojekyll` markers were verified in Git. The deployment preserved all 45 preview files and 12 unrelated assets. The v2 preview also completed **Step 10s** in all three engines.
 
 <details>
-<summary>Release safeguards and recovery</summary>
+<summary>Build identity and saved-project compatibility</summary>
+
+An update to the test environment interrupted the first live run after 196 passes. The results above come from the complete run, with separate reports for all three engines.
+
+The [deployed manifest](https://github.com/Arhaan2/neptune-2035/blob/7cfdf6de1a68adfa143e9952a5c49baff193c156/build-manifest.json) has SHA-256 `a40f2091e4bc81593301d3b0482527f0087693580a7241f5db034fb17f5dbdfd`. It lists the static payload. The [production release record](https://github.com/Arhaan2/neptune-2035/blob/7cfdf6de1a68adfa143e9952a5c49baff193c156/release.json) and the manifest itself are checked separately.
+
+In all three engines, a restored Visual V6 copy exported a project at 10 simulated seconds. The live redesign imported it, advanced to 20 seconds and exported it back to V6. V6 continued to 30 seconds. Re-exporting at each handoff produced identical project bytes, including the design, event history and checkpoint.
+
+</details>
+
+### Rollback
+
+The recovery target is **Visual V6**, Pages commit [`83567fe`](https://github.com/Arhaan2/neptune-2035/commit/83567feec2d00eed24a71852650b43e67afd4435) from source [`98cb64c`](https://github.com/Arhaan2/neptune-2035/commit/98cb64c5eb6f8e38a6a553e6515a189ee4e0f828). It is the direct parent of the redesign deployment. The local recovery rehearsal restored V6 independently from a Git bundle and a tar archive. Reverting the deployment in a disposable clone reproduced all 110 files exactly. The restored site passed smoke tests in all three engines. No rollback was published.
+
+<details>
+<summary>How to restore V6 safely</summary>
+
+The recovery kit stays outside Git. Verify any copy of `NEPTUNE-recovery.zip` against SHA-256 `1e7e80f0367d3f6c855455b84e7edc2aa832ab8818bb8972c078dedf531dea19` before using it. The previous Pages commit also contains the full V6 site.
+
+1. Start from a fresh checkout of the latest `codex/pages` branch. Save its inventory, Git bundle and tar archive outside the repository. Verify the backups before proceeding.
+2. **If the tip is still `7cfdf6d`**, run `git revert --no-commit 7cfdf6d` in the Pages checkout. Verify that `git write-tree` returns the V6 tree `4e009f82beebebf46d69ad210e7067d1c9c5af12`. **If Pages has advanced**, stop and reconcile later changes before restoring the prior payload. Preserve `v2-preview/`, both `.nojekyll` markers and unrelated files.
+3. Fetch again and confirm the remote tip is unchanged. Publish the verified restoration as a new commit on `codex/pages`. Never reset shared history or force-push. Leave `main` unchanged.
+4. Wait for Pages to build the new commit. Check that [release.json](https://arhaan2.github.io/neptune-2035/release.json) identifies V6 source `98cb64c`. Run the [public byte check](scripts/phase-2/verify-public.mjs) before and after hosted acceptance. The [pre-redesign tests](https://github.com/Arhaan2/neptune-2035/tree/2337a2efa35814654521a436a4854c4c1cd2ade3/tests/browser) use V6 application inputs and include the large-campus case in all three browsers.
+
+See the [release and rollback procedure](docs/phase-8/RELEASE.md) for the verification commands and independent review requirements.
+
+</details>
+
+<details>
+<summary>Release safeguards</summary>
 
 - [Source rules](https://github.com/Arhaan2/neptune-2035/rules/30742253) require an up-to-date pull request, resolved review conversations and the GitHub Actions check **Phase 8 numerical, whole-experiment and browser acceptance**. The [workflow](.github/workflows/phase-1.yml) requires the core job and all twelve browser jobs to succeed. With one maintainer, the minimum approval count is zero.
 - [Pages rules](https://github.com/Arhaan2/neptune-2035/rules/30742259) allow the authorized publisher to push a normal successor commit. Both branches block deletion and force pushes. No actor has a configured bypass.
-- Before publishing, save the current Pages tree and a verified recovery archive. Promote only the accepted artifact. For rollback, start from the latest Pages tip, reconcile concurrent changes and restore the verified prior payload in a new commit. Preserve `v2-preview/`, both `.nojekyll` markers and unrelated files. Run the [public byte check](scripts/phase-2/verify-public.mjs) and hosted acceptance after either operation.
+- Promote only the accepted artifact. Retain the current Pages tree and verified recovery archives outside the source checkout. Check the public files and run hosted acceptance after deployment or [rollback](#rollback).
 - [Tag rules](https://github.com/Arhaan2/neptune-2035/rules/30742260) block edits and deletion of version, phase, visual and showcase release tags. Release assets remain editable so post-publication verification receipts can be attached. Retain independent copies and verify their checksums. Download CI artifacts within the workflow's 14-day retention period.
 
 If an expected check stops reporting, inspect the workflow and check name before attempting another merge. Record any necessary policy change, its reason and the effective rules before and after in the [safeguards record](https://github.com/Arhaan2/neptune-2035/issues/12). Repeat the affected checks before release.
 
 </details>
-
-## Try a failure scenario
-
-1. In **Explore**, select equipment and open **Cooling close-up** to inspect the module's pump, plate heat exchanger and coolant distribution unit.
-2. In **Operate**, trip an asset, advance the simulation and inspect the event history.
-3. In **Compare**, choose **A · Eligible feeder fault** and select **Start decision campaign**. After all six runs finish, select **Start result walkthrough** to load the evaluated design.
-4. Select **Play presentation**. **Presentation focus** hides surrounding controls while keeping Pause, Resume, Restart and Exit available.
-
-In this [24-accelerator example](docs/phase-6/DEMONSTRATIONS.md), Generation III power transfer reduces the interruption from 10 to 2.375 seconds. It meets the campaign's three-second limit. The walkthrough still shows **FAIL** for the stricter zero-outage test. Other scenarios can leave every candidate infeasible.
 
 ## Capabilities and limits
 
@@ -75,13 +135,13 @@ npm run test:browser
 npm run build
 ```
 
-For a read-only test stream, run the command in **Data & replay**. It includes the current design mapping version. The local publisher runs independently of GitHub Pages and generates sample observations. Use `npm run evidence:twin` only when intentionally regenerating [experiment files](public/experiments/index.json).
+For a read-only test stream, open **Data** and run the command in **Data & replay**. It includes the current design mapping version. The local publisher runs independently of GitHub Pages and generates sample observations. Use `npm run evidence:twin` only when intentionally regenerating [experiment files](public/experiments/index.json).
 
 ## Compatibility and evidence
 
-- **Saved projects.** Inspect or export solver `2.3.0` projects in their original form. Choose **Recalculate with current model** to create a separate `2.3.1` result with its parent recorded. Exact continuation from an older solver checkpoint is unavailable. See the [Phase 8 requirements](docs/phase-8/REQUIREMENT-MATRIX.md).
+- **Saved projects.** Inspect or export solver `2.3.0` projects in their original form. Choose **Recalculate with current model** to create a separate `2.3.1` result with its parent recorded. Exact continuation from an older solver checkpoint is unavailable. See the [Phase 8 requirements](docs/phase-8/REQUIREMENT-MATRIX.md) and [verification release](https://github.com/Arhaan2/neptune-2035/releases/tag/phase-8-2026-09-11).
 - **Legacy links.** Open `?legacy=1` for the original model. Existing `#s=` scenarios open in Legacy mode and retain their assumed PUE. Use `?fallback=1` for the schematic view.
-- **Browser coverage.** The [V6 acceptance report and recordings](https://github.com/Arhaan2/neptune-2035/releases/tag/visual-v6-2026-10-15) document the October run. Installed Chrome 155.0.8059.40 and Safari 26.6.2 observations apply to the tested M4 Pro. Physical phones were outside that test.
+- **Earlier releases.** [Visual V6](docs/visuals/V6-VALIDATION.md) went live on October 15, 2026. The [V6 acceptance report](https://github.com/Arhaan2/neptune-2035/releases/tag/visual-v6-2026-10-15) covers installed Chrome 155.0.8059.40 and Safari 26.6.2 on the tested M4 Pro. The [V7 showcase](https://github.com/Arhaan2/neptune-2035/releases/tag/showcase-v7-2026-10-15) shows that same October build.
 - **Historical Phase 7.** The [recording and evidence](https://github.com/Arhaan2/neptune-2035/releases/tag/phase-7-2026-09-11), [walkthrough](docs/phase-7/WALKTHROUGH.md) and [acceptance matrix](docs/phase-7/REQUIREMENT-MATRIX.md) document the earlier fault-and-recovery experience.
 - **Visual development.** [V1 Blue Hour](docs/visuals/V1-BLUE-HOUR.md), [V2 pumps and exchanger](docs/visuals/V2-SYSTEMS-REVEAL.md), [V3 CDU cabinet](docs/visuals/V3-CDU-AND-CLARITY.md), [V4 interface](docs/visuals/V4-SCENE-FIRST-INTERFACE.md) and [V5 presentation and recording](docs/visuals/V5-CINEMATIC-WALKTHROUGH.md).
 - **Engineering references.** [Baseline audit](docs/v2/BASELINE.md), [architecture](docs/v2/ARCHITECTURE.md), [reference design](docs/v2/REFERENCE-DESIGN.md), [requirements](docs/v2/REQUIREMENTS.md), [scene and export fidelity](docs/v2/SCENE.md), [equation harness](reference/benchmarks.py) and [earlier release candidate](docs/v2/RELEASE-CANDIDATE.md).
@@ -97,7 +157,7 @@ What would AI infrastructure look like if we designed it around energy, cooling,
 
 Explore a procedural sunset campus, open X-ray, trace separate cooling circuits and external power, explode six system groups, enter a representative rack aisle, and compare three scenario generations. Controls and geometry share a deterministic TypeScript engineering model. Links reconstruct all scenario inputs. A 30-second real-app storyboard supports presentation and recording.
 
-![NEPTUNE running on the public release URL](docs/images/hero.png)
+![Historical v0.1.0 screenshot of the original sunset campus](docs/images/hero.png)
 
 **Concept simulator · Not an engineering design.** No live telemetry, future GPU product claims, naval certification, or implied free electricity. Read [the model](docs/MODEL.md) for assumptions and omissions.
 
@@ -110,7 +170,7 @@ npm ci
 npm run dev
 ```
 
-Open the Local URL printed by Vite (normally http://127.0.0.1:5173/). Drag/touch to orbit, scroll/pinch to zoom, or focus the canvas and use arrow keys and +/−. Reset restores the exterior frame. Escape exits the interior or cancels the demo. The labeled HTML system and scene controls provide equivalent selection.
+Open the Local URL printed by Vite (normally `http://127.0.0.1:5173/`). Drag/touch to orbit, scroll/pinch to zoom, or focus the canvas and use arrow keys and +/−. Reset restores the exterior frame. Escape exits the interior or cancels the demo. The labeled HTML system and scene controls provide equivalent selection.
 
 ```sh
 npm run typecheck
