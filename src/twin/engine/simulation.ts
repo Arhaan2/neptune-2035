@@ -309,12 +309,15 @@ export function initialize(design:Design,definition?:ExperimentDefinition):Simul
     technicalFlowM3S:0,seawaterFlowM3S:0,pumpPowerW:0,itW:0,facilityW:0,gridW:0,batteryDischargeW:0,batteryChargeW:0,
     rejectedHeatW:0,thermalResidualW:0,electricalResidualW:0,technicalOutletK:303.15,seawaterOutletK:design.config.seawaterK,pressurePa:0,
     energizedNodes:0,availableAccelerators:0,warnings:[]}));
-  const state:SimulationState={schemaVersion:CONTRACT.stateSchema,designRevision:design.revision,designIdentity:engineeringIdentity(design),solverVersion:SOLVER_VERSION,timeS:0,integrationStepS:1,stepIndex:0,modules,events:[],log:[],
+  // The initial checkpoint must use the same motor-power horizon as every later boundary.
+  const step = definition?.integrationStepS ?? 1;
+  if (!INTEGRATION_STEPS.includes(step)) failure('invalid-input','EXPERIMENT_STEP','Unsupported integration step.');
+  const state:SimulationState={schemaVersion:CONTRACT.stateSchema,designRevision:design.revision,designIdentity:engineeringIdentity(design),solverVersion:SOLVER_VERSION,timeS:0,integrationStepS:step,stepIndex:0,modules,events:[],log:[],
     facilityEnergyWh:0,itEnergyWh:0,gridEnergyWh:0,appliedEventIds:[],workload:design.config.workload,seawaterK:design.config.seawaterK,
     foulingResistanceKPerW:design.config.foulingResistanceKPerW,pumpSpeed:design.config.pumpSpeed,failedAssetIds:[],solverMs:0};
   if(design.transfer)state.transfer={...initializeTransfer(design)!,splitTimesS:[]};
   const ctx=context(design);resolveStep(design,state,ctx,0,true);
-  if(definition){state.integrationStepS=definition.integrationStepS;attachExperiment(design,state,definition);applyEvents(design,state,ctx);finishExperimentBoundary(state);}
+  if(definition){attachExperiment(design,state,definition);applyEvents(design,state,ctx);finishExperimentBoundary(state);}
   validateCandidate(design,state);return state;
 }
 /** Begin a replay from its saved physical initial checkpoint, committing t=0 atomically. */

@@ -266,3 +266,15 @@ it('does not log motor cycling at a boundary while fractional intervals can stil
     expect(events.map(row => row.timeS)).toEqual([2.5]);
   }
 });
+
+it.each([0, 5_000])('applies the half-second interval before the initial pump check with %i W of grid power', supplyW => {
+  const design = singleModule({ batteryWhPerModule: 10, supplyW });
+  const definition = createExperimentDefinition(design, { durationS: 60, integrationStepS: 0.5, disturbances: [] });
+  const start = initialize(design, definition);
+  const expected = criticalW(singleModule({ batteryWhPerModule: 10 })) - 18_000;
+  expect(start.modules[0].pumpPowerW).toBeCloseTo(expected, 6);
+  expect(start.experiment!.initialState.modules[0].pumpPowerW).toBeCloseTo(expected, 6);
+  expect(start.modules[0].batteryWh).toBe(10);
+  expect(start.log.filter(entry => entry.kind === 'controller')).toEqual([]);
+  expect(advance(design, start, 0)).toEqual(start);
+});

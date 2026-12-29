@@ -10,7 +10,7 @@ The old engine reused the motor status from a one-second display calculation to 
 
 - With eight accelerators and a power limit **1 W below** the required circuit, all eight ran for the full 18 s outage on 2.3.1. The module drew 214.485 Wh from the battery bus. On 2.3.2 the module stays off, draws zero and records 144 unmet accelerator-seconds. One joule below a critical second also incorrectly bought a full second of service on 2.3.1.
 - The 10 Wh half-second case served a node while budgeting only 42,897 W instead of 56,238 W. Counting service alone missed the missing pump. The fractional case had the same fault. On 2.3.2, command, eligibility and restart deadlines determine the required motors before allocating energy to compute, including the active standby during recovery. A denied circuit cannot reset its own demand or reschedule standby indefinitely.
-- The engine tests the upcoming interval when a one-second estimate would falsely report a motor stop. This removes spurious controller transitions without drawing energy at a boundary. Displayed compute retains its one-second estimate. The interval totals measure actual dispatch.
+- The engine tests the upcoming interval when a one-second estimate would falsely report a motor stop. This also applies to the first checkpoint when the grid starts with limited power. A zero-duration advance leaves the pump state and history unchanged and draws no energy. Displayed compute retains its one-second estimate. The interval totals measure actual dispatch.
 - Roundoff at full recharge or reserve could place a saved state a few quadrillionths of a Wh outside strict limits. The solver now snaps only a crossing in the direction of active flow within the existing 1e-8 Wh tolerance. Larger errors still fail. Project validation stays strict.
 
 ## Measured sensitivity
@@ -52,7 +52,7 @@ A second reference serves full demand continuously until available energy runs o
 
 | Step | First loss (s) | Critical cutoff (s) | Unmet (accelerator-s) |
 | ---: | ---: | ---: | ---: |
-| 1 s | 0.875 | 0.786606 | 24 |
+| 1 s | 0.875 | 0.786605 | 24 |
 | 0.5 s | 0.375 | 0.432980 | 13.785312 |
 | 0.25 s | 0.125 | 0.182980 | 5.785312 |
 
@@ -78,6 +78,7 @@ Schema 3 stays unchanged. Solver 2.3.0 and 2.3.1 projects remain available for o
 Run from a clean checkout after `npm ci`. Use separate output directories outside the source tree for each revision.
 
 ```sh
+OUT="$(mktemp -d)"
 node scripts/storage-study.mjs --out="$OUT/storage"
 node scripts/phase-8/numerical.mjs --out="$OUT/numerical"
 npm test -- tests/storage-admission.test.ts tests/storage-endpoint.test.ts tests/storage-transfer.test.ts tests/phase8-compatibility.test.ts tests/phase8-history-bridge.test.ts
