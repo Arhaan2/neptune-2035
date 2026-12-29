@@ -1,11 +1,21 @@
 /** NEPTUNE design-stage contract v2. SI throughout; temperatures are kelvin. */
 export const TWIN_SCHEMA = 2 as const;
-export const SOLVER_VERSION = '2.3.1';
+export const SOLVER_VERSION = '2.3.2';
 import type { TransferDesign, TransferState } from './transfer/types';
 import type { EquipmentConfiguration } from './catalog/equipment';
 import type { ExperimentDefinition, ExperimentRun } from './experiment/types';
 import type { IntegrationStep } from './persistence/limits';
 import type { FailureDiagnostic } from './safety';
+
+/** Only these archived solver identities can validate nested historical checkpoints. */
+export type HistoricalSolverVersion = '2.3.0' | '2.3.1';
+export function isHistoricalSolverVersion(value: unknown): value is HistoricalSolverVersion {
+  return value === '2.3.0' || value === '2.3.1';
+}
+export interface HistoricalInspection {
+  inspectionSolverVersion?: HistoricalSolverVersion;
+}
+
 export type Vec3 = [number, number, number];
 export type EvidenceKind = 'sourced' | 'assumed' | 'derived' | 'generated' | 'measured';
 export type AssetType = 'platform' | 'hull' | 'module' | 'rack' | 'compute' | 'cdu' | 'exchanger' | 'pump' | 'valve' | 'pipe' | 'transformer' | 'switchboard' | 'battery' | 'network' | 'external';

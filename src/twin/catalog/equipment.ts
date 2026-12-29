@@ -1,5 +1,5 @@
 import type { Asset, AssetType, Design, DesignConfig, Vec3 } from '../types';
-import { SOLVER_VERSION } from '../types';
+import { SOLVER_VERSION, isHistoricalSolverVersion, type HistoricalSolverVersion } from '../types';
 import { failure, finiteNumber } from '../safety';
 import { identity, keys, record, string, array } from '../persistence/structure';
 import { PHASE3_TRAFFIC_PROFILE, type NetworkDesignConfiguration } from '../network-contract';
@@ -165,9 +165,9 @@ export function validateEquipment(design:Design):void {
 export function engineeringIdentity(design:Design):string {
   return engineeringIdentityForVersion(design,SOLVER_VERSION);
 }
-/** Retained identity calculation only for inspecting known 2.3.0 snapshots, never for runtime dispatch. */
-export function historicalEngineeringIdentity(design:Design,solverVersion:'2.3.0'):string {
-  if(solverVersion!=='2.3.0')failure('unsupported-configuration','HISTORICAL_IDENTITY_VERSION','Only the archived 2.3.0 identity is available for historical inspection.');
+/** Validate archived inputs against their original identity, never use it for runtime dispatch. */
+export function historicalEngineeringIdentity(design:Design,solverVersion:HistoricalSolverVersion):string {
+  if(!isHistoricalSolverVersion(solverVersion))failure('unsupported-configuration','HISTORICAL_IDENTITY_VERSION','Unsupported solver identity for historical inspection.');
   return engineeringIdentityForVersion(design,solverVersion);
 }
 function engineeringIdentityForVersion(design:Design,solverVersion:string):string {

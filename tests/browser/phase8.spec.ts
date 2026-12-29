@@ -49,9 +49,9 @@ test('P8-S02 old active project requires explicit recalculation and old campaign
   await expect(page.locator('main.twin-app')).toHaveAttribute('data-time', '5');
   await expect(step).toBeEnabled();
   const derived = await exportProject();
-  expect(derived.solverVersion).toBe('2.3.1');
+  expect(derived.solverVersion).toBe('2.3.2');
   expect(derived.provenance.parent).toMatchObject({ solverVersion: '2.3.0', action: 'recalculate-current-model' });
-  expect(derived.checkpoint.state.experiment.definition.solverVersion).toBe('2.3.1');
+  expect(derived.checkpoint.state.experiment.definition.solverVersion).toBe('2.3.2');
   expect(derived.checkpoint.state.experiment.definition.durationS).toBe(12);
   expect(derived.events).toEqual(oldProject.events);
   expect(derived.checkpoint.state.events).toEqual(oldProject.checkpoint.state.events);
@@ -82,6 +82,60 @@ test('P8-S02 old active project requires explicit recalculation and old campaign
   expect((await exportProject()).checkpoint).toEqual(continued.checkpoint);
   expect(errors).toEqual([]);
   await info.attach('P8-S02-native-version-boundaries', { body: JSON.stringify({ rejected, oldSolver: oldProject.solverVersion, derivedSolver: derived.solverVersion, parent: derived.provenance.parent, oldCampaignSolver: JSON.parse(oldCampaign).campaign.versions.solver, currentCampaignSolver: currentCampaign.campaign.versions.solver, derivedTimeS: derived.checkpoint.state.timeS, continuedTimeS: continued.checkpoint.state.timeS, appliedFutureEvents: continued.checkpoint.state.appliedEventIds, exactActiveCampaignPreservation: true, exactOriginalProjectPreservation: true }), contentType: 'application/json' });
+});
+
+test('#15 a 2.3.1 battery checkpoint stays exportable while a separate recomputation restores the grid', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const fixture = await fs.readFile(new URL('../fixtures/phase-8/solver-2.3.1-storage.json', import.meta.url));
+  const original = JSON.parse(fixture.toString('utf8'));
+  const button = (name: string) => page.getByRole('button', { includeHidden: true, name, exact: true });
+  const click = (name: string) => withVisibleControl(page, button(name), control => control.click());
+  const save = () => nativeJSON(page, () => withVisibleControl(page, page.getByLabel('Export artifact', { exact: true }), control => control.selectOption('project')));
+  const open = (buffer: Buffer) => withVisibleControl(page, page.getByLabel('Import project', { exact: true }), control =>
+    control.setInputFiles({ name: 'storage.json', mimeType: 'application/json', buffer }));
+  const readyAt = async (seconds: number) => {
+    await expect(page.locator('main.twin-app')).toHaveAttribute('data-time', String(seconds));
+    await expect(button('Step 10s')).toBeEnabled();
+  };
+
+  await page.goto('./?fallback=1');
+  await readyAt(0);
+  const active = await save();
+  await open(fixture);
+  await expect(page.getByTestId('project-compatibility')).toContainText('Exact continuation is unavailable');
+  expect(await save()).toEqual(active);
+  await click('Recalculate with current model');
+  await readyAt(4);
+  const derived = await save();
+  expect(derived).toMatchObject({
+    solverVersion: '2.3.2', schemaVersion: 3, events: original.events,
+    provenance: { parent: { solverVersion: '2.3.1', action: 'recalculate-current-model' } },
+    checkpoint: { state: { solverVersion: '2.3.2', integrationStepS: 0.25, appliedEventIds: ['storage-source-trip'] } },
+  });
+  expect(await nativeJSON(page, () => click('Export original project'))).toEqual(original);
+
+  // Reload the new checkpoint and verify that the future restore event survives.
+  await page.reload();
+  await readyAt(0);
+  await open(Buffer.from(JSON.stringify(derived)));
+  await readyAt(4);
+  // The UI pauses restored experiments. Every physical value and metric must survive.
+  const paused = structuredClone(derived);
+  const reason = 'Restored a complete physical and metric checkpoint; resume explicitly.';
+  paused.checkpoint.state.experiment.status = 'paused';
+  paused.checkpoint.state.experiment.reason = reason;
+  paused.checkpoint.state.experiment.evaluation.reasons = [reason];
+  expect(await save()).toEqual(paused);
+  await click('Step 10s');
+  await readyAt(14);
+  await click('Step 10s');
+  await readyAt(24);
+  const continued = await save();
+  expect(continued.provenance).toEqual(derived.provenance);
+  expect(continued.checkpoint.state.appliedEventIds).toEqual(['storage-source-trip', 'storage-source-restore']);
+  expect(continued.checkpoint.state.failedAssetIds).not.toContain('shore/grid');
+  expect(errors).toEqual([]);
 });
 
 test('P8-S02 legacy query and generated hash routes retain the saved aggregate scenario', async ({ page }) => {

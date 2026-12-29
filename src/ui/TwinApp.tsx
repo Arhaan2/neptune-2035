@@ -1,3 +1,4 @@
+import { storageTiming } from '../twin/experiment/report';
 import { presentationDiagnostic, presentationDiagnosticChange, presentationDiagnosticIdentity, presentationDiagnosticsEnabled } from '../twin/presentation/diagnostics';
 import { WalkthroughPanel } from './WalkthroughPanel';
 import { createResultWalkthrough, walkthroughSourceIdentity, walkthroughShots, type WalkthroughDefinition } from '../twin/presentation/walkthrough';
@@ -1804,6 +1805,7 @@ export default function TwinApp() {
               max={2000}
               onChange={(v) => setDesign({ batteryWhPerModule: v * 1000 })}
             />
+            <p data-testid="storage-timing">{storageTiming(state?.integrationStepS ?? 1)}</p>
             <label className="twin-checkbox">
               <input
                 type="checkbox"

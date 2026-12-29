@@ -1,19 +1,50 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { SimulationState } from '../src/twin/types';
+import { SOLVER_VERSION, type SimulationState } from '../src/twin/types';
+import { engineeringIdentity, historicalEngineeringIdentity } from '../src/twin/catalog/equipment';
+import { identity } from '../src/twin/persistence/structure';
+import { runDecisionCampaign } from '../src/twin/decision/runner';
 import type { DecisionExport } from '../src/twin/decision/types';
 
 type Compared = Pick<DecisionExport, 'campaign' | 'result'>;
 type Mapping = { path: string; old: unknown; new: unknown };
 let compare: (a: Compared, b: Compared, mappings?: Mapping[]) => { matches: boolean; differences: unknown[]; numericalChanges: { absoluteError: number; absoluteTolerance: number }[] };
+const api = { solver: SOLVER_VERSION, identity, engineeringIdentity, historicalEngineeringIdentity };
+let compareVersions: (a: Compared, b: Compared, tools: typeof api) => ReturnType<typeof compare>;
 const saved = JSON.parse(readFileSync(new URL('./fixtures/phase-8/phase7-decision-nominal.json', import.meta.url), 'utf8')) as DecisionExport;
 const original: Compared = { campaign: saved.campaign, result: saved.result };
 beforeAll(async () => {
   const moduleURL = new URL('../scripts/phase-8/recalculate-historical.mjs', import.meta.url).href;
-  compare = (await import(/* @vite-ignore */ moduleURL)).compareCrossVersion;
+  const bridge = await import(/* @vite-ignore */ moduleURL);
+  compare = bridge.compareCrossVersion;
+  compareVersions = bridge.compareCampaignVersions;
 });
 
 describe('P8-E08 independent historical bridge acceptance boundaries', () => {
+  it('recalculates archived nominal inputs on 2.3.2 and verifies identities on both sides', async () => {
+    const campaign = structuredClone(original.campaign);
+    expect(campaign.versions.solver).toBe('2.3.0');
+    expect(SOLVER_VERSION).toBe('2.3.2');
+    campaign.versions.solver = SOLVER_VERSION;
+    for (const candidate of campaign.candidates) candidate.physicalIdentity = engineeringIdentity(candidate.design);
+    const current = { campaign, result: await runDecisionCampaign(campaign, { concurrency: 1 }) };
+    expect(current.result.status).toBe('completed');
+    expect(compareVersions(original, current, api).matches).toBe(true);
+
+    const relabeled = structuredClone(original);
+    relabeled.campaign.versions.solver = '2.3.1';
+    expect(() => compareVersions(relabeled, current, api)).toThrow(/fingerprint/);
+    relabeled.campaign.versions.solver = '2.2.9';
+    expect(() => compareVersions(relabeled, current, api)).toThrow(/solver/);
+    expect(() => compareVersions(original, original, api)).toThrow(/solver/);
+
+    const altered = structuredClone(current);
+    altered.result.plan.campaignIdentity = original.result.plan.campaignIdentity;
+    expect(() => compareVersions(original, altered, api)).toThrow(/fingerprint/);
+    current.result.runs[0].state!.experiment!.metrics.shortfallAcceleratorS += 1;
+    expect(compareVersions(original, current, api).matches).toBe(false);
+  });
+
   it('accepts exact actual archived campaign content and explicitly named identity-only changes', () => {
     expect(compare(original, structuredClone(original)).matches).toBe(true);
     const revised = structuredClone(original);

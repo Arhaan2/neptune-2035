@@ -4,9 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   PAIRED_SENSITIVITIES, createDecisionCampaign, validateDecisionCampaign, planDecisionCampaign, runDecisionCampaign,
   createDecisionWorkerExecutor, exportDecisionCampaign, importDecisionCampaign, decisionReport, compareReproduction,
+  historicalDecisionInputs, deriveDecisionInputs,
 } from '../twin/decision';
 import type { DecisionCampaign, DecisionFixture, DecisionResult, DecisionExport, PlannedDecisionRun } from '../twin/decision/types';
 import type { Design, SimulationState } from '../twin/types';
+import { SOLVER_VERSION } from '../twin/types';
 import { identity } from '../twin/persistence/structure';
 import { readDecisionDraft, writeDecisionDraft } from './decisionStorage';
 import './visuals/panels-v4.css';
@@ -40,6 +42,8 @@ export function DecisionPanel({hidden, activeDesign, state, busy, onLoad, onRun,
   const [resultCampaign, setResultCampaign] = useState<DecisionCampaign | null>(null);
   const [running, setRunning] = useState(false), [problem, setProblem] = useState('');
   const [storage, setStorage] = useState('Recovering local decision draft…'), [recovered, setRecovered] = useState(false);
+  const [archive, setArchive] = useState<{solver: string; inputs: DecisionCampaign; original: string | null} | null>(null);
+  const [saveBlocked, setSaveBlocked] = useState(false);
   const [selected, setSelected] = useState<string | null>(null), [scenarioId, setScenarioId] = useState(''), [sensitivityId, setSensitivityId] = useState('central');
   const [imported, setImported] = useState<DecisionExport | null>(null), [reproduction, setReproduction] = useState('');
   const sourceIdentity = useRef({commit:'unpackaged-development',sourceTree:'unpackaged-development'});
@@ -83,24 +87,33 @@ export function DecisionPanel({hidden, activeDesign, state, busy, onLoad, onRun,
   };
   useEffect(() => {
     let active = true;
+    // The unversioned slot belongs to earlier releases, including rollback.
+    // A draft can differ from the last evaluated inputs. Keep both intact.
+    void readDecisionDraft('current').then(text => {
+      if (!active || edited.current || !text) return;
+      const draft = JSON.parse(text);
+      if (draft.version !== 1) return;
+      const inputs = deriveDecisionInputs(draft.campaign);
+      setArchive({solver: draft.campaign.versions.solver, inputs, original: typeof draft.evidence === 'string' ? draft.evidence : null});
+    }).catch(() => { if (active) setProblem('An earlier local draft could not be read. Its original record is unchanged.'); });
     void fetch(new URL('release.json', window.location.href), {cache:'no-store'}).then(response => response.json()).then((release: {sourceSha?:string;sourceTree?:string}) => {if(active && /^[a-f0-9]{40}$/.test(release.sourceSha ?? '') && /^[a-f0-9]{40}$/.test(release.sourceTree ?? ''))sourceIdentity.current={commit:release.sourceSha!,sourceTree:release.sourceTree!};}).catch(() => {});
     void readDecisionDraft().then(text => {
       if (!active || edited.current || !text) return;
       const draft = JSON.parse(text) as {version: number; campaign: DecisionCampaign; evidence: string | null};
       if (draft.version !== 1) throw Error('Unsupported saved decision draft version.');
       validateDecisionCampaign(draft.campaign);
-      setCampaign(draft.campaign);
       if (draft.evidence) {
         const saved = importDecisionCampaign(draft.evidence);
         setResult(saved.result); setResultCampaign(saved.campaign); setImported(saved); resultSource.current=saved.sourceIdentity;
       }
+      setCampaign(draft.campaign);
       setStorage('Recovered local decision draft. Stored outcomes are supplied evidence; rerun to verify.');
-    }).catch(error => { if (active) setStorage(`Saved draft retained but not loaded: ${String(error)}`); })
+    }).catch(error => { if (active) {setSaveBlocked(true); setStorage(`Saved draft retained but not loaded: ${String(error)}`);} })
       .finally(() => { if (active) {setRecovered(true); setStorage(value => value === 'Recovering local decision draft…' ? 'Decision draft stored on this device.' : value);} });
     return () => {active = false; invalidate();};
   }, [invalidate]);
   useEffect(() => {
-    if (!recovered || running) return;
+    if (!recovered || running || saveBlocked) return;
     const timer = setTimeout(() => {
       let text: string;
       try { text = JSON.stringify({version: 1, campaign, evidence: result && resultCampaign ? exportDecisionCampaign(resultCampaign, result, resultSource.current) : null}); }
@@ -108,7 +121,7 @@ export function DecisionPanel({hidden, activeDesign, state, busy, onLoad, onRun,
       void writeDecisionDraft(text).then(() => setStorage('Decision draft and bounded evidence stored on this device.')).catch(error => setStorage(`Local storage unavailable: ${String(error)} Export the campaign to retain it.`));
     }, 250);
     return () => clearTimeout(timer);
-  }, [campaign, result, resultCampaign, recovered, running]);
+  }, [campaign, result, resultCampaign, recovered, running, saveBlocked]);
   async function start(compare = false) {
     if (!current.plan || running) return;
     const snapshot = structuredClone(campaign), controller = new AbortController(), runEpoch = ++epoch.current;
@@ -129,7 +142,18 @@ export function DecisionPanel({hidden, activeDesign, state, busy, onLoad, onRun,
     if (!file) return;
     try {
       if (file.size > 64 * 1024 * 1024) throw Error('Decision import exceeds 64 MiB.');
-      const evidence = importDecisionCampaign(await file.text());
+      const text = await file.text();
+      let evidence: DecisionExport;
+      try {
+        evidence = importDecisionCampaign(text);
+      } catch (error) {
+        const historical = historicalDecisionInputs(text);
+        if (!historical) throw error;
+        edited.current = true;
+        setProblem('');
+        setArchive({ ...historical, original: text });
+        return;
+      }
       abort.current?.abort(); epoch.current++; edited.current = true; setRunning(false);
       setCampaign(evidence.campaign); setResult(evidence.result); setResultCampaign(evidence.campaign); setImported(evidence); resultSource.current=evidence.sourceIdentity;
       setSelected(null); setProblem(''); setReproduction('Imported supplied evidence; outcomes have not been independently rerun in this session.');
@@ -245,6 +269,16 @@ export function DecisionPanel({hidden, activeDesign, state, busy, onLoad, onRun,
     </details>
     </section>
     <section className="decision-files" aria-label="Decision campaign import and exports"><h3>Campaign files and recovery</h3>
+    {archive && <div className="decision-archive">
+      <output>Solver {archive.solver} · {archive.inputs.name}. The original stays separate. Preparing inputs replaces the current draft and clears its results. Run the campaign again to evaluate it with {SOLVER_VERSION}.</output>
+      <div className="twin-actions">
+        {archive.original && <button onClick={() => download('neptune-original-campaign.json', archive.original!)}>Download original campaign</button>}
+        <button disabled={running || !recovered} onClick={() => {
+          edit(archive.inputs); setSelected(null); setResult(null); setResultCampaign(null);
+          setReproduction('Earlier inputs prepared. Start a new decision campaign to calculate results.');
+        }}>Prepare earlier inputs</button>
+      </div>
+    </div>}
     <div className="twin-actions"><button disabled={!result || !resultCampaign || running} onClick={() => download('neptune-decision-campaign.json',exportDecisionCampaign(resultCampaign!,result!,resultSource.current))}>Export decision campaign</button><button disabled={!result || !resultCampaign || running} onClick={() => download('neptune-decision-report.md',decisionReport(resultCampaign!,result!,resultSource.current),'text/markdown')}>Export decision report</button><label className="decision-import">Import decision campaign<input aria-label="Import decision campaign" type="file" accept=".json,application/json" onChange={event => {void importFile(event.target.files?.[0]);event.target.value='';}}/></label>{imported && <button disabled={running || stale || !current.plan} onClick={() => void start(true)}>Recompute imported campaign</button>}</div>
     <p className="muted">{storage}</p>
     </section>

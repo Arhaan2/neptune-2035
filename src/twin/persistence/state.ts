@@ -3,7 +3,7 @@ import { validateExperimentRun } from '../experiment/validation';
 import { engineeringIdentity, historicalEngineeringIdentity, resolveSpecification, equipmentFor } from '../catalog/equipment';
 import { moduleAssets } from '../assets/design';
 import { failure, finiteNumber } from '../safety';
-import { SOLVER_VERSION, type Design, type SimulationState } from '../types';
+import { SOLVER_VERSION, isHistoricalSolverVersion, type Design, type HistoricalInspection, type SimulationState } from '../types';
 import { validateEvents } from './events';
 import { CONTRACT, INTEGRATION_STEPS } from './limits';
 import { array, keys, record, string, validateStructure } from './structure';
@@ -11,12 +11,12 @@ import { array, keys, record, string, validateStructure } from './structure';
 const equipmentStates = ['available', 'starting', 'running', 'standby', 'isolated', 'failed', 'maintenance', 'unknown'];
 const nonnegative = ['technicalFlowM3S', 'seawaterFlowM3S', 'pumpPowerW', 'itW', 'facilityW', 'gridW', 'batteryDischargeW', 'batteryChargeW', 'pressurePa'];
 const signed = ['rejectedHeatW', 'thermalResidualW', 'electricalResidualW'];
-export function validateState(design: Design, value: unknown, options: { allowDifferentSolver?: boolean; inspectionSolverVersion?: '2.3.0' } = {}): asserts value is SimulationState {
+export function validateState(design: Design, value: unknown, options: HistoricalInspection & { allowDifferentSolver?: boolean } = {}): asserts value is SimulationState {
   validateStructure(value); record(value, 'state');
   keys(value, ['schemaVersion', 'designRevision', 'designIdentity', 'solverVersion', 'timeS', 'integrationStepS', 'stepIndex', 'modules', 'events', 'log', 'facilityEnergyWh', 'itEnergyWh', 'gridEnergyWh', 'appliedEventIds', 'workload', 'seawaterK', 'foulingResistanceKPerW', 'pumpSpeed', 'failedAssetIds', 'solverMs', 'experiment', 'transfer'], 'state');
   string(value.solverVersion, 'state.solverVersion', 100);
   const historical=options.inspectionSolverVersion;
-  if(historical!==undefined&&(historical!=='2.3.0'||value.solverVersion!==historical))failure('invalid-input','STATE_INSPECTION_VERSION','Historical inspection requires the same known saved solver version throughout the checkpoint.');
+  if(historical!==undefined&&(!isHistoricalSolverVersion(historical)||value.solverVersion!==historical))failure('invalid-input','STATE_INSPECTION_VERSION','Historical inspection requires the same known saved solver version throughout the checkpoint.');
   if (value.schemaVersion !== CONTRACT.stateSchema || value.designRevision !== design.revision || (!options.allowDifferentSolver && !historical && value.solverVersion !== SOLVER_VERSION)) failure('invalid-input', 'STATE_REVISION', 'Simulation revision mismatch; explicit model migration/recalculation required.');
   if (value.designIdentity !== (historical?historicalEngineeringIdentity(design,historical):engineeringIdentity(design))) failure('invalid-input', 'STATE_DESIGN_BINDING', 'Checkpoint belongs to a different complete design; restore its saved design or start a separate experiment.');
   finiteNumber(value.timeS, 'state.timeS', { min: 0, max: CONTRACT.horizonS, integer: true, unit: 's' });

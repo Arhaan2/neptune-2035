@@ -264,3 +264,46 @@ test('PH6 selected run isolates prior interactive inputs while generic Replay an
   expect(recovered.checkpoint).toEqual(before.checkpoint);
   await evidence(info, 'phase6-native-selected-history-isolation-and-recovery', { interactive, replayed, selected, recovered }, observed);
 });
+
+test('#15 compare preserves earlier drafts and loads only their inputs on request', async ({ page }) => {
+  const text = await fs.readFile(new URL('../fixtures/phase-8/solver-2.3.1-nominal.json', import.meta.url), 'utf8');
+  const old: DecisionExport = JSON.parse(text);
+  const record = JSON.stringify({version: 1, campaign: old.campaign, evidence: text});
+  await setup(page);
+  const legacySlot = (write?: string) => page.evaluate(data => new Promise<string>((resolve, reject) => {
+    const db = indexedDB.open('neptune-decision-1', 1);
+    db.onerror = () => reject(db.error);
+    db.onsuccess = () => {
+      const tx = db.result.transaction('campaign', 'readwrite');
+      const store = tx.objectStore('campaign');
+      if (data) store.put(data, 'current');
+      const read = store.get('current');
+      tx.oncomplete = () => {db.result.close(); resolve(read.result);};
+      tx.onabort = () => reject(tx.error);
+    };
+  }), write);
+  await legacySlot(record);
+  await page.reload();
+  await button(page,'Compare').click();
+  const prepare = button(page,'Prepare earlier inputs');
+  await expect(prepare).toBeEnabled();
+  await expect(page.getByLabel('Decision fixture', {exact:true})).toHaveValue('transfer');
+  const original = await download(page, () => button(page, 'Download original campaign').click());
+  expect(original).toEqual(old);
+  await prepare.click();
+  await expect(page.getByLabel('Decision fixture', {exact:true})).toHaveValue('nominal');
+  await expect(button(page, 'Export decision campaign')).toBeDisabled();
+  await button(page, 'Start decision campaign').click();
+  await expect(page.getByTestId('decision-coverage')).toHaveAttribute('data-status','completed');
+  const current = await exported(page);
+  expect(current.campaign.versions.solver).toBe('2.3.2');
+  expect(current.result.ranking).toEqual(old.result.ranking);
+  expect(metricsByRunId(current)).toEqual(metricsByRunId(old));
+  await expect(panel(page)).toContainText('Decision draft and bounded evidence stored on this device.');
+  expect(await legacySlot()).toBe(record);
+  await page.getByLabel('Import decision campaign', {exact:true}).setInputFiles({
+    name:'earlier.json', mimeType:'application/json', buffer:Buffer.from(text),
+  });
+  await expect(panel(page)).toContainText('Solver 2.3.1');
+  expect(await exported(page)).toEqual(current);
+});

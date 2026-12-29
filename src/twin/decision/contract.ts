@@ -1,6 +1,6 @@
 import { validateDesign } from '../persistence/design';
 import { record, keys, identity, validateStructure, string } from '../persistence/structure';
-import { engineeringIdentity, equipmentFor } from '../catalog/equipment';
+import { engineeringIdentity, equipmentFor, historicalEngineeringIdentity } from '../catalog/equipment';
 import { SOLVER_VERSION } from '../types';
 import { METRICS_VERSION } from '../experiment/types';
 import { finiteNumber } from '../safety';
@@ -9,6 +9,24 @@ import { DECISION_VERSION, DECISION_LIMITS as L, DECISION_QUALIFIER, type Decisi
 function oneOf(value:unknown,allowed:readonly unknown[],field:string){if(!allowed.includes(value))throw Error(`Unsupported ${field}: ${String(value)}`);}
 function unique(entries:{id:string}[],field:string){const ids=new Set<string>();for(const e of entries){string(e.id,`${field}.id`,100);if(!e.id||ids.has(e.id))throw Error(`Duplicate or empty ${field} identity: ${e.id}`);ids.add(e.id);}}
 export function decisionCampaignIdentity(campaign:DecisionCampaign):string{return identity(campaign);}
+/** Build a new input deck only. Historical checkpoints, rankings and evidence
+ * never enter the planner or acquire a current solver identity. */
+export function deriveDecisionInputs(original: DecisionCampaign): DecisionCampaign {
+  validateStructure(original);
+  const solver = original.versions?.solver;
+  if (solver !== '2.3.1') throw Error('Unknown historical campaign solver.');
+  const draft = structuredClone(original);
+  draft.versions.solver = SOLVER_VERSION;
+  if (!Array.isArray(draft.candidates) || draft.candidates.length > L.candidates) throw Error('Invalid historical candidates.');
+  for (const candidate of draft.candidates) {
+    validateDesign(candidate.design);
+    if (candidate.physicalIdentity !== historicalEngineeringIdentity(candidate.design, solver))
+      throw Error('Historical design fingerprint mismatch.');
+    candidate.physicalIdentity = engineeringIdentity(candidate.design);
+  }
+  validateDecisionCampaign(draft);
+  return draft;
+}
 export function validateDecisionCampaign(value:unknown):asserts value is DecisionCampaign {
   validateStructure(value);record(value,'campaign');keys(value,['version','id','name','fixture','qualifier','objective','requirements','candidates','scenarios','sensitivities','tolerances','versions','execution','costPolicy','exclusions','sensitivityNote'],'campaign');
   const c=value as unknown as DecisionCampaign;

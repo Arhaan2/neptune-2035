@@ -9,7 +9,10 @@ it('PH7 D09 engineering report header states the full qualifier even without exp
   for (const design of [legacy, installed]) {
     const state = initialize(design);
     expect(state.experiment).toBeUndefined();
-    const header = engineeringReport(design, state).split('## Inputs and provenance')[0];
+    const report = engineeringReport(design, state);
+    expect(report).toContain('varied by 0.5 s');
+    expect(report).toContain('no guaranteed runtime');
+    const header = report.split('## Inputs and provenance')[0];
     expect(header).toContain('Simulated, design-stage prototype; physical validation pending.');
   }
 });

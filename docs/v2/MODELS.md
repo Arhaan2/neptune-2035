@@ -36,7 +36,9 @@ Stored energy is Wh. Battery charge/discharge terminal powers are W, at the load
 E_next = E + (0.95 P_charge − P_discharge / 0.95) dt / 3600
 ```
 
-The solver forbids simultaneous charge and discharge. With insufficient power for the critical circuit, all module loads are off. It can stop just above reserve when the remaining energy cannot sustain the minimum critical circuit for one full second; the UI warns explicitly that this is a remaining power/energy limit. There is no guaranteed ride-through based on kWh alone, and no instantaneous refill.
+The solver forbids simultaneous charge and discharge. With insufficient power for the critical circuit, all module loads are off. Solver 2.3.2 budgets the eligible commanded pumps and auxiliaries before admitting whole compute nodes for the actual integration interval. Storage can stop above reserve if this critical load cannot be sustained for the interval. Displayed compute uses a one-second estimate. Shorter intervals can still deliver energy. Recharge takes time.
+
+In the [storage timing study](../STORAGE-TIMING.md), the 1,000 Wh reference varied by 0.5 s below required service and 8 unmet accelerator-seconds across 1, 0.5 and 0.25 s steps. Across ten coupled cases the largest spreads were 0.75 s, 20 accelerator-seconds and 12.333001 Wh remaining above reserve. These observations do not guarantee ride-through. Rerun close decisions at finer resolution. Battery aging and temperature effects are outside the model.
 
 `facilityW` includes IT, pumps, fan/control consumption, grid conversion losses and battery charge/discharge conversion losses. It excludes energy entering battery storage. The instantaneous boundary balance is
 
