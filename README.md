@@ -11,7 +11,7 @@ NEPTUNE simulates a modular offshore AI data center. Explore the 3D campus, trip
 ## Try a failure scenario
 
 1. In **Explore**, open **Cooling close-up** (**Cooling** on phones) to see the pump, plate heat exchanger and coolant distribution unit. The inspector shows the selected asset and its operating state.
-2. In **Operate**, choose **Trip selected asset**, then **Step 10s**. Inspect the event history, return to the current state and choose **Restore selected asset**. On smaller screens, expand the inspector to reach the asset and boundary controls and collapse it to reach the clock.
+2. In **Operate**, choose **Trip selected asset**, then **Step 10s**. Inspect the event history, return to the current state and choose **Restore selected asset**. On smaller screens, choose **Expand inspector** to reach the asset and boundary controls and **Collapse inspector** to reach the clock.
 3. In **Compare**, select **A · Eligible feeder fault** and keep the default settings. Choose **Start decision campaign** to evaluate three designs under two scenarios. This comparison uses its own inputs, independent of the pump fault.
 4. When all six runs finish, choose **Start result walkthrough**, then **Play presentation**. **Presentation focus** keeps the playback controls visible while hiding the surrounding panels.
 
