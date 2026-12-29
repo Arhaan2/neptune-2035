@@ -70,6 +70,15 @@ test('VIS4 scene-first shell keeps owners, form drafts and canonical paused chec
   expect(initial!.y).toBeLessThan(320);
   expect(initial!.width).toBeGreaterThan(900);
   expect(initial!.height).toBeGreaterThan(300);
+  // A classic scrollbar may disappear during a full-page capture or overlay.
+  // The inspector can flex, but this must not refit the campus camera.
+  // Measure the viewport directly, before the WebGL resize observer runs.
+  const viewport = page.locator('.twin-canvas-viewport');
+  const width = (await viewport.boundingBox())!.width;
+  const noScrollbar = await page.addStyleTag({ content: 'html { overflow-y: hidden; }' });
+  expect((await viewport.boundingBox())!.width).toBe(width);
+  await noScrollbar.evaluate(style => { style.parentNode!.removeChild(style); });
+  expect((await viewport.boundingBox())!.width).toBe(width);
   await expect(button(page, 'Campus view')).toBeInViewport();
   await expect(button(page, 'Presentation focus')).toBeInViewport();
   await expect(button(page, 'Trip selected asset')).toBeInViewport();

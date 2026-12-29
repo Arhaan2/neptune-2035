@@ -73,8 +73,11 @@
 .twin-mode > span { overflow-wrap: anywhere; }
 .twin-mode i { background: var(--muted); vertical-align: .12em; }
 
-/* Panel tools are independent of the workspace tabs. */
-.twin-app .twin-layout { grid-template-columns: var(--rail) minmax(0, 1fr) var(--inspector); }
+/* Size the scene against the viewport. Let the inspector absorb the native
+   scrollbar so showing or hiding it doesn't change the camera framing. */
+.twin-app .twin-layout {
+  grid-template-columns: var(--rail) calc(100vw - var(--rail) - var(--inspector)) minmax(0, 1fr);
+}
 .twin-app[data-panel-open='false'] .twin-layout { grid-template-columns: var(--rail) minmax(0, 1fr); }
 .twin-app[data-presentation-focus='true'] .twin-layout { grid-template-columns: minmax(0, 1fr); }
 .twin-app .twin-center { grid-column: 2; }
