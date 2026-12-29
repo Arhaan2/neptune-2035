@@ -57,6 +57,7 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/neptune-phase8-legacy" c22964d48ddca0e7f7db18ede972125f79dad2df
           node scripts/phase-8/fetch-historical.mjs --out=artifacts/phase8/historical-inputs
           node scripts/phase-8/numerical.mjs --out=artifacts/phase8/numerical
+          node scripts/storage-study.mjs --out=artifacts/phase8/storage
           node scripts/phase-8/experiments.mjs --campaigns=artifacts/phase8/historical-inputs --legacy-checkout="$RUNNER_TEMP/neptune-phase8-legacy" --out=artifacts/phase8/experiments
       - run: npm run build
       - name: Preserve tested production payload identity

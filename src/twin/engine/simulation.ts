@@ -5,7 +5,7 @@ import type { ExperimentDefinition } from '../experiment/types';
 import { attachExperiment, beginInterval, commitExperimentInterval, admitExperimentInputs, prepareExperimentBoundary, finishExperimentBoundary, recordExperimentEvent, recordExperimentController, experimentFinished } from '../experiment/runtime';
 import { resolveModuleEngineering, resolveSpecification, equipmentFor, engineeringIdentity, MODEL_BOUNDARIES as B, type ComponentSpecification } from '../catalog/equipment';
 import { loopGeometry } from '../assets/design';
-import { SOLVER_VERSION, type Asset, type Design, type ModuleSpec, type ModuleState, type OperationEvent, type SimulationState, type Summary } from '../types';
+import { isHistoricalSolverVersion, SOLVER_VERSION, type Asset, type Design, type ModuleSpec, type ModuleState, type OperationEvent, type SimulationState, type Summary } from '../types';
 import { allocateGrid, nodeDrawW, solveElectrical } from '../solvers/electrical';
 import { solveHydraulics, type HydraulicResult } from '../solvers/hydraulic';
 import { advanceThermal } from '../solvers/thermal';
@@ -65,6 +65,7 @@ function applyEvents(design:Design,state:SimulationState,ctx:Context) {
       state.failedAssetIds=[...failed].sort();
       for(const m of state.modules)if(event.assetId===m.id||event.assetId.startsWith(`${m.id}/`)){
         m.states[event.assetId]=event.kind==='restore'?'available':event.kind==='maintenance'?'maintenance':'failed';
+        if(event.assetId===`${m.id}/pump-standby`)delete m.startAtS[event.assetId];
         if(event.kind==='restore'&&event.assetId.endsWith('/pump-duty')){m.states[event.assetId]='starting';m.startAtS[event.assetId]=state.timeS+equipmentFor(design).controlPolicy.dutyRestartS;}
       }
     }
@@ -81,6 +82,7 @@ type EquipmentTransition={next:ModuleState['states'][string];message:string};
 function controller(state:SimulationState,m:ModuleState,design:Design,disabled:boolean,techBlocked:boolean,transitions:Map<string,EquipmentTransition>) {
   const failure=new Set(state.failedAssetIds),duty=`${m.id}/pump-duty`,standby=`${m.id}/pump-standby`;
   const setState=(id:string,next:ModuleState['states'][string],message:string)=>{
+    if(id===standby&&(next==='isolated'||next==='standby'))delete m.startAtS[id];
     if(m.states[id]!==next){m.states[id]=next;transitions.set(id,{next,message});}
   };
   if(disabled){for(const id of [duty,standby,`${m.id}/pump-sea`])if(m.states[id]&&!failure.has(id))setState(id,'isolated','Module isolation removes load and pump power');return;}
@@ -88,14 +90,17 @@ function controller(state:SimulationState,m:ModuleState,design:Design,disabled:b
     for(const id of [duty,standby])if(m.states[id]&&!failure.has(id))setState(id,techBlocked?'isolated':id===standby?'standby':'available',techBlocked?'Closed technical path interlock disables pump motor':'Zero speed command disables pump motor');
   }
   if(!techBlocked&&state.pumpSpeed>0&&!failure.has(duty)){
-    if(m.states[duty]==='starting'&&state.timeS<(m.startAtS[duty]??0)){} // hold declared restart delay
+    if(state.timeS<(m.startAtS[duty]??0))setState(duty,'starting','Duty restart delay pending');
     else setState(duty,'running','Duty pump enabled');
   }
   if(!techBlocked&&state.pumpSpeed>0&&design.config.standbyPumps&&!failure.has(standby)){
     if(m.states[duty]==='running')setState(standby,'standby','Duty restored; redundant pump held in standby');
-    else if(m.states[standby]==='starting'&&state.timeS>=(m.startAtS[standby]??Infinity))setState(standby,'running','Standby startup delay elapsed; parallel branch enabled');
-    else if(m.states[standby]!=='starting'&&m.states[standby]!=='running'){
-      m.startAtS[standby]=state.timeS+equipmentFor(design).controlPolicy.standbyStartS;setState(standby,'starting','Duty unavailable; standby startup scheduled after 8 seconds');
+    else if(m.states[standby]!=='running'){
+      // Power denial changes the achieved state, not the controller deadline.
+      // Resetting it every step would repeatedly shed a commanded motor.
+      m.startAtS[standby]??=state.timeS+equipmentFor(design).controlPolicy.standbyStartS;
+      if(state.timeS>=m.startAtS[standby])setState(standby,'running','Standby startup delay elapsed; parallel branch enabled');
+      else setState(standby,'starting','Duty unavailable; standby startup scheduled after 8 seconds');
     }
   }
   const old=m.throttle,policy=equipmentFor(design).controlPolicy;
@@ -126,7 +131,14 @@ export function transferRestorationDemands(design:Design,state:SimulationState,c
     const id=c.module.id,m=state.modules[i],duty=`${id}/pump-duty`,standby=`${id}/pump-standby`,isFailed=(suffix:string)=>failed.has(`${id}/${suffix}`);
     const disabled=failed.has(id)||failed.has(c.module.platformId)||isFailed('distribution')||isFailed('battery');
     const techBlocked=disabled||isFailed('hx')||isFailed('cdu')||isFailed('valve-tech')||isFailed('pipe-tech'),seaBlocked=disabled||isFailed('hx')||isFailed('valve-sea')||isFailed('pipe-sea')||isFailed('pump-sea');
-    const dutyPending=m.states[duty]==='starting'&&state.timeS<(m.startAtS[duty]??0),standbyOperating=m.states[standby]==='running'||m.states[standby]==='starting'&&(m.startAtS[standby]??Infinity)<(m.startAtS[duty]??0);
+    // Old checkpoints were sized from displayed states alone. Inspect them
+    // with their original rule. New transfers must also reserve a commanded
+    // standby motor while the duty motor waits through an unpowered restart.
+    const archived = isHistoricalSolverVersion(state.solverVersion);
+    const dutyPending = (!archived || m.states[duty] === 'starting') && state.timeS < (m.startAtS[duty] ?? 0);
+    const standbyPending = m.states[standby] === 'starting' || (!archived && m.states[standby] === 'available');
+    const standbyOperating = m.states[standby] === 'running' ||
+      (standbyPending && (m.startAtS[standby] ?? Infinity) < (m.startAtS[duty] ?? 0));
     const pumps=techBlocked?[]:[...(!failed.has(duty)?[c.equipment.dutyPump]:[]),...(c.equipment.standbyPump&&!failed.has(standby)&&(failed.has(duty)||dutyPending&&standbyOperating)?[c.equipment.standbyPump]:[])];
     // Reserve full power for the installed pump that can restore this circuit,
     // including its pending startup. Duty restart may replace an active standby;
@@ -134,6 +146,11 @@ export function transferRestorationDemands(design:Design,state:SimulationState,c
     const technical=pumps.map(p=>circuit(c,'technical',[p],state.pumpSpeed,ctx.hydraulicCache)).reduce((a,b)=>a.electricalW>=b.electricalW?a:b,ZERO_HYDRAULIC),seawater=circuit(c,'seawater',seaBlocked?[]:[c.equipment.seaPump],state.pumpSpeed,ctx.hydraulicCache);
     return{id,platformId:c.module.platformId,domainId:c.module.powerDomainId,requestedW:(c.module.nodeCount*nodeDrawW(state.workload,design.config.idleFraction,true,c.equipment.electrical.nodePeakW)+technical.electricalW+seawater.electricalW+c.equipment.cdu.ratings.capacityW+c.equipment.moduleSupport.ratings.capacityW+(c.equipment.network?.ratings.capacityW??0))/c.equipment.electrical.gridEfficiency,moduleLimitW:c.equipment.moduleLimitW};
   });
+}
+function upcomingInterval(state: SimulationState): number {
+  const step = state.integrationStepS;
+  if (!state.transfer) return step;
+  return Math.min(step - state.timeS % step, nextTransferDeadline(state) - state.timeS);
 }
 function resolveStep(design:Design,state:SimulationState,ctx:Context,dtS:number,runController:boolean) {
   if(design.transfer&&state.transfer){
@@ -156,7 +173,18 @@ function resolveStep(design:Design,state:SimulationState,ctx:Context,dtS:number,
     const seaBlocked=disabled||isFailed('hx')||isFailed('valve-sea')||isFailed('pipe-sea');
     const previousStates={...m.states},transitions=new Map<string,EquipmentTransition>();
     if(runController)controller(state,m,design,disabled,techBlocked,transitions);
-    const pumps=techBlocked?[]:[...(m.states[`${id}/pump-duty`]==='running'?[c.equipment.dutyPump]:[]),...(m.states[`${id}/pump-standby`]==='running'&&c.equipment.standbyPump?[c.equipment.standbyPump]:[])];
+    // A one-second display dispatch can leave an unpowered motor 'available'.
+    // Its command still costs power on the next trial, even for a shorter
+    // interval. Reconstruct demand without ticking the controller a second time.
+    const duty = `${id}/pump-duty`, standby = `${id}/pump-standby`;
+    const enabled = !techBlocked && state.pumpSpeed > 0;
+    const dutyRequested = enabled && !failed.has(duty) && state.timeS >= (m.startAtS[duty] ?? 0);
+    const standbyRequested = enabled && !dutyRequested && !failed.has(standby) && (
+      m.states[standby] === 'running' ||
+      (m.states[standby] === 'available' && state.timeS >= (m.startAtS[standby] ?? Infinity))
+    );
+    const pumps = dutyRequested ? [c.equipment.dutyPump]
+      : standbyRequested && c.equipment.standbyPump ? [c.equipment.standbyPump] : [];
     const technical=circuit(c,'technical',pumps,state.pumpSpeed,ctx.hydraulicCache);
     const seawater=circuit(c,'seawater',seaBlocked||isFailed('pump-sea')?[]:[c.equipment.seaPump],state.pumpSpeed,ctx.hydraulicCache);
     let operableNodes=c.module.nodeCount;
@@ -168,7 +196,7 @@ function resolveStep(design:Design,state:SimulationState,ctx:Context,dtS:number,
     const gridLive=!disabled&&c.supported&&!c.ancestors.some(a=>failed.has(a));
     // Spare upstream power may recharge storage only after module loads; solveElectrical forbids simultaneous charge/discharge.
     const maxChargeW=Math.min(c.equipment.battery.ratings.storageMaxW,Math.max(0,c.equipment.battery.ratings.energyWh-m.batteryWh)*3600/(c.equipment.electrical.chargeEfficiency*(dtS||1)))/c.equipment.electrical.gridEfficiency;
-    return {c,m,disabled,techBlocked,seaBlocked,technical,seawater,networkAvailable:true,desiredNodes,criticalW,gridLive,maxChargeW,previousStates,transitions};
+    return {c,m,disabled,techBlocked,seaBlocked,technical,seawater,networkAvailable:true,desiredNodes,criticalW,gridLive,maxChargeW,previousStates,transitions,dutyRequested,standbyRequested};
   });
   const networkPower=ctx.networkPower(state.failedAssetIds);
   const domainLimits=new Map<string,number>();
@@ -186,9 +214,19 @@ function resolveStep(design:Design,state:SimulationState,ctx:Context,dtS:number,
     const charging=allocateGrid(demands.map((d,i)=>({domainId:d.c.module.powerDomainId,requestedW:d.gridLive?d.maxChargeW:0,moduleLimitW:Math.max(0,d.c.equipment.moduleLimitW-grid[i])})),Math.max(0,supply-grid.reduce((a,b)=>a+b,0)),remainingDomains);
     grid=grid.map((p,i)=>p+charging[i]);
     if(design.transfer)grid=allocateActiveGrid(design,state,demands.map((d,i)=>({id:d.m.id,platformId:d.c.module.platformId,domainId:d.c.module.powerDomainId,requestedW:requests[i].requestedW,moduleLimitW:d.c.equipment.moduleLimitW,gridLive:d.gridLive,maxChargeW:d.maxChargeW})),networkPower.allocations);
-    return demands.map((d,i)=>solveElectrical({equipment:d.c.equipment.electrical,desiredNodes:d.desiredNodes,workload:state.workload,idleFraction:design.config.idleFraction,networkAvailable:d.networkAvailable,
-      criticalLoadW:d.criticalW,gridAvailableW:grid[i],batteryWh:d.m.batteryWh,batteryCapacityWh:d.c.equipment.battery.ratings.energyWh,
-      batteryMaxW:d.c.equipment.battery.ratings.storageMaxW,batteryAvailable:!failed.has(`${d.m.id}/battery`),isolated:d.disabled,dtS}));
+    const horizon = dtS || upcomingInterval(state);
+    return demands.map((d,i) => {
+      const input = {equipment:d.c.equipment.electrical,desiredNodes:d.desiredNodes,workload:state.workload,idleFraction:design.config.idleFraction,networkAvailable:d.networkAvailable,
+        criticalLoadW:d.criticalW,gridAvailableW:grid[i],batteryWh:d.m.batteryWh,batteryCapacityWh:d.c.equipment.battery.ratings.energyWh,
+        batteryMaxW:d.c.equipment.battery.ratings.storageMaxW,batteryAvailable:!failed.has(`${d.m.id}/battery`),isolated:d.disabled,dtS};
+      const trial = solveElectrical(input);
+      if (dtS || horizon >= 1 || trial.criticalPowered || d.disabled) return trial;
+      // Keep the conservative one-second compute indication. Motors only
+      // need to last through the upcoming interval, including a short tie
+      // deadline. A boundary check must never debit the stored energy.
+      const critical = solveElectrical({...input, desiredNodes: 0, dtS: horizon});
+      return critical.criticalPowered ? {...critical, batteryWh: input.batteryWh} : trial;
+    });
   };
   let electricalPlan=planElectrical();
   // Offered demand is based on energized inventory even while jobs wait. This avoids idle/overload oscillation.
@@ -224,7 +262,10 @@ function resolveStep(design:Design,state:SimulationState,ctx:Context,dtS:number,
       if(failed.has(id)){if(m.states[id]!=='maintenance')m.states[id]='failed';}
       else if(d.disabled)m.states[id]='isolated';
       else if(suffix==='pump-sea')m.states[id]=d.seaBlocked?'isolated':seawater.flowM3S>0?'running':'available';
-      else if(suffix.startsWith('pump-')){if(!electrical.criticalPowered&&(m.states[id]==='running'||m.states[id]==='starting'))m.states[id]='available';}
+      else if(suffix.startsWith('pump-')){
+        if(!electrical.criticalPowered&&(m.states[id]==='running'||m.states[id]==='starting'))m.states[id]='available';
+        else if(electrical.criticalPowered && (suffix==='pump-duty'?d.dutyRequested:d.standbyRequested))m.states[id]='running';
+      }
       else if(suffix==='hx')m.states[id]=technical.flowM3S>0&&seawater.flowM3S>0?'running':'available';
       else m.states[id]=electrical.criticalPowered?'running':'available';
     }
@@ -268,12 +309,15 @@ export function initialize(design:Design,definition?:ExperimentDefinition):Simul
     technicalFlowM3S:0,seawaterFlowM3S:0,pumpPowerW:0,itW:0,facilityW:0,gridW:0,batteryDischargeW:0,batteryChargeW:0,
     rejectedHeatW:0,thermalResidualW:0,electricalResidualW:0,technicalOutletK:303.15,seawaterOutletK:design.config.seawaterK,pressurePa:0,
     energizedNodes:0,availableAccelerators:0,warnings:[]}));
-  const state:SimulationState={schemaVersion:CONTRACT.stateSchema,designRevision:design.revision,designIdentity:engineeringIdentity(design),solverVersion:SOLVER_VERSION,timeS:0,integrationStepS:1,stepIndex:0,modules,events:[],log:[],
+  // The initial checkpoint must use the same motor-power horizon as every later boundary.
+  const step = definition?.integrationStepS ?? 1;
+  if (!INTEGRATION_STEPS.includes(step)) failure('invalid-input','EXPERIMENT_STEP','Unsupported integration step.');
+  const state:SimulationState={schemaVersion:CONTRACT.stateSchema,designRevision:design.revision,designIdentity:engineeringIdentity(design),solverVersion:SOLVER_VERSION,timeS:0,integrationStepS:step,stepIndex:0,modules,events:[],log:[],
     facilityEnergyWh:0,itEnergyWh:0,gridEnergyWh:0,appliedEventIds:[],workload:design.config.workload,seawaterK:design.config.seawaterK,
     foulingResistanceKPerW:design.config.foulingResistanceKPerW,pumpSpeed:design.config.pumpSpeed,failedAssetIds:[],solverMs:0};
   if(design.transfer)state.transfer={...initializeTransfer(design)!,splitTimesS:[]};
   const ctx=context(design);resolveStep(design,state,ctx,0,true);
-  if(definition){state.integrationStepS=definition.integrationStepS;attachExperiment(design,state,definition);applyEvents(design,state,ctx);finishExperimentBoundary(state);}
+  if(definition){attachExperiment(design,state,definition);applyEvents(design,state,ctx);finishExperimentBoundary(state);}
   validateCandidate(design,state);return state;
 }
 /** Begin a replay from its saved physical initial checkpoint, committing t=0 atomically. */
@@ -332,7 +376,7 @@ export function advanceWithStep(design:Design,input:SimulationState,durationS:nu
   while(state.timeS<end&&!experimentFinished(state)){
     // Each fixed step starts at a committed boundary; chunk endpoints add no controller transitions.
     const before=beginInterval(state);
-    const dtS=design.transfer?Math.min(end-state.timeS,maxStepS-(state.timeS%maxStepS),nextTransferDeadline(state)-state.timeS):maxStepS;
+    const dtS=Math.min(end-state.timeS,upcomingInterval(state));
     resolveStep(design,state,ctx,dtS,false);
     observer?.({timeS:state.timeS,endTimeS:state.timeS+dtS,gridW:upstreamGridW(design,state),phase:'interval'});
     if(state.experiment){const energy={batteryDischargeWh:0,batteryChargeWh:0,batteryLossWh:0};for(let i=0;i<state.modules.length;i++){const m=state.modules[i],e=ctx.modules[i].equipment.electrical;energy.batteryDischargeWh+=m.batteryDischargeW*dtS/3600;energy.batteryChargeWh+=m.batteryChargeW*dtS/3600;energy.batteryLossWh+=(m.batteryDischargeW*(1/e.dischargeEfficiency-1)+m.batteryChargeW*(1-e.chargeEfficiency))*dtS/3600;}commitExperimentInterval(state,before,dtS,energy);}

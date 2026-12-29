@@ -2,16 +2,16 @@ import { identity, array, record, keys, string } from '../persistence/structure'
 import { validateState } from '../persistence/state';
 import { validateEvents } from '../persistence/events';
 import { failure, finiteNumber } from '../safety';
-import type { Design, SimulationState } from '../types';
+import { isHistoricalSolverVersion, type Design, type HistoricalInspection, type SimulationState } from '../types';
 import { EXPERIMENT_LIMITS, METRICS_VERSION, type ExperimentRun } from './types';
 import { validateExperimentDefinition } from './definition';
 import { evaluateExperiment } from './metrics';
 const EPS=1e-8;
-export function validateExperimentRun(design: Design, state: SimulationState, options:{inspectionSolverVersion?:'2.3.0'}={}): void {
+export function validateExperimentRun(design: Design, state: SimulationState, options:HistoricalInspection={}): void {
   const candidate:unknown=state.experiment;if(candidate===undefined)return;
   record(candidate,'experiment run');keys(candidate,['extensionVersion','definition','definitionIdentity','initialState','initialStateIdentity','status','evaluation','reason','originTimeS','committedTimeS','committedStepIndex','warmup','metrics','inputs','inputProvenance'],'experiment run');
   if(candidate.extensionVersion!==1)failure('unsupported-configuration','EXPERIMENT_EXTENSION','Unknown experiment checkpoint extension.');
-  if(options.inspectionSolverVersion!==undefined&&(options.inspectionSolverVersion!=='2.3.0'||state.solverVersion!==options.inspectionSolverVersion))failure('invalid-input','EXPERIMENT_INSPECTION_VERSION','Historical experiment inspection requires the same known saved solver version.');
+  if(options.inspectionSolverVersion!==undefined&&(!isHistoricalSolverVersion(options.inspectionSolverVersion)||state.solverVersion!==options.inspectionSolverVersion))failure('invalid-input','EXPERIMENT_INSPECTION_VERSION','Historical experiment inspection requires the same known saved solver version.');
   validateExperimentDefinition(design,candidate.definition,options);
   if(candidate.definitionIdentity!==identity(candidate.definition))failure('invalid-input','EXPERIMENT_DEFINITION_BINDING','Definition changed underneath accumulated metrics. Create a derived rerun.');
   record(candidate.initialState,'experiment initialState');

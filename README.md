@@ -43,7 +43,8 @@ The [workspace redesign](https://github.com/Arhaan2/neptune-2035/pull/32) went l
 | `codex/pages` | GitHub Pages serves [`7cfdf6d`](https://github.com/Arhaan2/neptune-2035/commit/7cfdf6de1a68adfa143e9952a5c49baff193c156) from the branch root. It preserves the [separate v2 preview](https://arhaan2.github.io/neptune-2035/v2-preview/). Merging into `main` does not publish the site. |
 | [`codex/neptune`](https://github.com/Arhaan2/neptune-2035/tree/codex/neptune) | Historical source baseline, retained for reference. |
 | [Package](package.json) `2.0.0-rc.1` | Application version. The browser title uses “NEPTUNE v2”. |
-| [Solver](src/twin/types.ts) `2.3.1` | Numerical model version. The redesign retains project schema 3. [Phase 8](docs/phase-8/CONTRACT.md) verified software behavior and corrected the heat exchanger calculation. |
+| [Live solver](https://github.com/Arhaan2/neptune-2035/blob/af1a7d106c8d3c4ca36a2e4b99bd4bc9fa194ae9/src/twin/types.ts) `2.3.1` | The public redesign uses project schema 3 and the [Phase 8](docs/phase-8/CONTRACT.md) heat exchanger correction. |
+| [Solver on main](src/twin/types.ts) `2.3.2` | Corrects [battery dispatch and pump demand](docs/STORAGE-TIMING.md) with the same project schema. This change has not been deployed. |
 
 ### Verification results
 
@@ -107,7 +108,8 @@ If an expected check stops reporting, inspect the workflow and check name before
 - **Implemented.** The simulation connects installed equipment to power, cooling and network behavior. It supports fault recovery, whole-run metrics, read-only observations, replay and reproducible exports. See the [model cards](docs/v2/MODELS.md) and [data contract](docs/v2/DATA.md).
 - **Bounded.** [Compare](docs/phase-6/CONTRACT.md) ranks only the tested designs by included cost for a fixed workload or by passing workload under a supply ceiling. The sizing menu tests six workloads from 8 to 48 accelerators. Each campaign run covers at most 120 simulated seconds. See [campaign scale #16](https://github.com/Arhaan2/neptune-2035/issues/16) and [cost assumptions #20](https://github.com/Arhaan2/neptune-2035/issues/20).
 - **Campus scale.** Chromium, Firefox and WebKit exercise **Step 10s** on the 500,000-accelerator design (391 modules). The separate million-accelerator check runs the worker for one second plus a one-second continuation. See the [measured operating limits](docs/CAMPUS-STEP.md) for timing, memory and scope.
-- **Pending.** [Storage timing #15](https://github.com/Arhaan2/neptune-2035/issues/15) and [physical validation #19](https://github.com/Arhaan2/neptune-2035/issues/19) remain open. Broader equipment authoring and full accessibility certification are outside the accepted scope.
+- **Storage timing.** In the [1 kWh test](docs/STORAGE-TIMING.md), time below required service varied by 0.5 s across 1, 0.5 and 0.25 s steps. Rerun close comparisons at finer steps. The model gives no guaranteed battery runtime.
+- **Pending.** [Physical validation #19](https://github.com/Arhaan2/neptune-2035/issues/19) remains open. Broader equipment authoring and full accessibility certification are outside the accepted scope.
 
 ## Run locally
 
@@ -139,7 +141,7 @@ For a read-only test stream, open **Data** and run the command in **Data & repla
 
 ## Compatibility and evidence
 
-- **Saved projects.** Inspect or export solver `2.3.0` projects in their original form. Choose **Recalculate with current model** to create a separate `2.3.1` result with its parent recorded. Exact continuation from an older solver checkpoint is unavailable. See the [Phase 8 requirements](docs/phase-8/REQUIREMENT-MATRIX.md) and [verification release](https://github.com/Arhaan2/neptune-2035/releases/tag/phase-8-2026-09-11).
+- **Saved projects.** The public build can inspect or export original `2.3.0` projects. On `main`, the same protection covers both `2.3.0` and `2.3.1`. Choose **Recalculate with current model** to create a separate project with its parent recorded. Only a matching solver can resume a checkpoint. Compare on `main` keeps old drafts separate and lets you reuse validated `2.3.1` inputs for a new campaign. See the [Phase 8 requirements](docs/phase-8/REQUIREMENT-MATRIX.md) and [verification release](https://github.com/Arhaan2/neptune-2035/releases/tag/phase-8-2026-09-11).
 - **Legacy links.** Open `?legacy=1` for the original model. Existing `#s=` scenarios open in Legacy mode and retain their assumed PUE. Use `?fallback=1` for the schematic view.
 - **Earlier releases.** [Visual V6](docs/visuals/V6-VALIDATION.md) went live on October 15, 2026. The [V6 acceptance report](https://github.com/Arhaan2/neptune-2035/releases/tag/visual-v6-2026-10-15) covers installed Chrome 155.0.8059.40 and Safari 26.6.2 on the tested M4 Pro. The [V7 showcase](https://github.com/Arhaan2/neptune-2035/releases/tag/showcase-v7-2026-10-15) shows that same October build.
 - **Historical Phase 7.** The [recording and evidence](https://github.com/Arhaan2/neptune-2035/releases/tag/phase-7-2026-09-11), [walkthrough](docs/phase-7/WALKTHROUGH.md) and [acceptance matrix](docs/phase-7/REQUIREMENT-MATRIX.md) document the earlier fault-and-recovery experience.

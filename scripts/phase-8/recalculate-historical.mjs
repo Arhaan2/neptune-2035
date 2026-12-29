@@ -9,8 +9,11 @@ import { assessHistoricalDependencies } from './dependency-admission.mjs';
 
 const LEGACY_COMMIT = 'c22964d48ddca0e7f7db18ede972125f79dad2df';
 const LEGACY_TREE = 'ce6cd0c2009a7eb78e7b41230a8ab6a94cfe0226';
+const LEGACY_SOLVER = '2.3.0';
+const STORAGE_BASELINE = '2.3.1';
+const CURRENT_SOLVER = '2.3.2';
 const ORIGINAL_ARCHIVE_SHA256 = '1060e1debeea9a960dc0bf558ba9c0e08fd4b0f72a171684d84b020a0988ba75';
-const ORIGINAL_HASHES = Object.freeze({
+export const ORIGINAL_HASHES = Object.freeze({
   nominal: '9a5feff6ea56fffa3f703565b406cec31245c64b18200f0ff7e6b1c89678c501',
   transfer: 'ff41783c01ab690bdbc2572af31cf1ec5cac33643287869cae145bf0872880c8',
   'no-benefit-bus': '188eaf2141eefbda41c29f5b80f42dd2a4dbe4f0a3151a8838dd34b4cc6a0967',
@@ -114,10 +117,16 @@ function metadataMappings(original, derived, api) {
     if (actual !== independent) throw Error(`New fingerprint does not match its actual own-version content: ${location}`);
     if (old !== actual) changes.push({ path: location, old, new: actual, independentlyRecomputed: independent, reason });
   };
-  add('campaign.versions.solver', original.campaign.versions.solver, derived.campaign.versions.solver, api.solver, 'Explicit V8-05 stable heat-exchanger arithmetic repair; old solver is unavailable for current exact resume.');
+  add('campaign.versions.solver', original.campaign.versions.solver, derived.campaign.versions.solver, api.solver,
+    original.campaign.versions.solver === LEGACY_SOLVER
+      ? 'V8-05 heat-exchanger arithmetic and #15 critical bus admission repairs.'
+      : '#15 critical bus admission repair.');
   derived.campaign.candidates.forEach((candidate, i) => add(`campaign.candidates[${i}].physicalIdentity`, original.campaign.candidates[i].physicalIdentity, candidate.physicalIdentity, api.engineeringIdentity(candidate.design), 'Own-version engineering fingerprint, with unchanged design/specification input content.'));
   const campaignIdentity = api.identity(derived.campaign);
-  for (const location of ['result.campaignIdentity', 'result.plan.campaignIdentity']) add(location, location === 'result.campaignIdentity' ? original.result.campaignIdentity : original.result.plan.campaignIdentity, campaignIdentity, campaignIdentity, 'Campaign fingerprint changes only through the explicitly recorded version/engineering identities.');
+  for (const [location, old, current] of [
+    ['result.campaignIdentity', original.result, derived.result],
+    ['result.plan.campaignIdentity', original.result.plan, derived.result.plan],
+  ]) add(location, old.campaignIdentity, current.campaignIdentity, campaignIdentity, 'Campaign fingerprint changes only through the explicitly recorded version/engineering identities.');
   function definitionMap(old, current, base, design) {
     add(`${base}.designRevision`, old.designRevision, current.designRevision, design.revision, 'Definition retains the recorded revision of its resolved design.');
     add(`${base}.solverVersion`, old.solverVersion, current.solverVersion, api.solver, 'Experiment names its executed solver.');
@@ -149,6 +158,24 @@ function metadataMappings(original, derived, api) {
     add(`${base}.experiment.initialStateIdentity`, oldExperiment.initialStateIdentity, experiment.initialStateIdentity, api.identity(experiment.initialState), 'Fingerprint of this actual physical initial state.');
   });
   return changes;
+}
+
+/** Compare separately executed, own-version evidence. The release gate below
+ * still requires all six pinned 2.3.0 inputs and their exact archived replay. */
+export function compareCampaignVersions(previous, current, api) {
+  const oldSolver = previous.campaign.versions.solver;
+  if (![LEGACY_SOLVER, STORAGE_BASELINE].includes(oldSolver)
+    || current.campaign.versions.solver !== CURRENT_SOLVER || api.solver !== CURRENT_SOLVER) {
+    throw Error('Only 2.3.0 or 2.3.1 evidence may be compared to solver 2.3.2.');
+  }
+  const original = { campaign: previous.campaign, result: normalizedResult(previous.result) };
+  const derived = { campaign: current.campaign, result: normalizedResult(current.result) };
+  // Validate both sides before allowing any identity-only differences.
+  metadataMappings(derived, original, {
+    solver: oldSolver, identity: api.identity,
+    engineeringIdentity: design => api.historicalEngineeringIdentity(design, oldSolver),
+  });
+  return compareCrossVersion(original, derived, metadataMappings(original, derived, api));
 }
 
 export async function recalculateHistorical({ campaigns, legacyCheckout, out }) {
@@ -186,7 +213,7 @@ export async function recalculateHistorical({ campaigns, legacyCheckout, out }) 
       const input = path.join(campaigns, `reproduce-${family}`, 'campaign.json'), bytes = await fs.readFile(input);
       if (sha256(bytes) !== expectedHash) throw Error(`Historical ${family} bytes differ from the immutable Phase7 release export.`);
       const parsed = JSON.parse(bytes);
-      if (parsed.campaign.fixture !== family || parsed.campaign.versions.solver !== '2.3.0') throw Error('Wrong historical fixture or solver.');
+      if (parsed.campaign.fixture !== family || parsed.campaign.versions.solver !== LEGACY_SOLVER) throw Error('Wrong historical fixture or solver.');
       originals.push({ family, input, bytes, parsed, sha256: expectedHash });
     }
     await run('legacy-npm-ci', 'npm', ['ci'], legacyCheckout);
@@ -200,7 +227,7 @@ export async function recalculateHistorical({ campaigns, legacyCheckout, out }) 
     }
     server = await createServer({ root, configFile: false, server: { middlewareMode: true, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } });
     const [decision, equipment, structure, types] = await Promise.all(['decision/index', 'catalog/equipment', 'persistence/structure', 'types'].map(name => server.ssrLoadModule(`/src/twin/${name}.ts`)));
-    if (types.SOLVER_VERSION !== '2.3.1') throw Error('This explicit bridge is restricted to the reviewed 2.3.0 → 2.3.1 arithmetic repair.');
+    if (types.SOLVER_VERSION !== CURRENT_SOLVER) throw Error('This explicit bridge is restricted to the 2.3.0 → 2.3.2 recalculation.');
     for (const original of originals) {
       let historicalImportRejection;
       try { decision.importDecisionCampaign(original.bytes.toString('utf8')); }
@@ -214,17 +241,17 @@ export async function recalculateHistorical({ campaigns, legacyCheckout, out }) 
       const exported = decision.exportDecisionCampaign(campaign, result, { commit: currentIdentity.commit, sourceTree: currentIdentity.tree });
       // Current portable output must pass its ordinary strict import, without any bridge tolerance.
       decision.importDecisionCampaign(exported);
-      const originalCompared = { campaign: original.parsed.campaign, result: normalizedResult(original.parsed.result) };
-      const derivedCompared = { campaign, result: normalizedResult(result) };
-      const mappings = metadataMappings(originalCompared, derivedCompared, { solver: types.SOLVER_VERSION, identity: structure.identity, engineeringIdentity: equipment.engineeringIdentity });
-      const comparison = compareCrossVersion(originalCompared, derivedCompared, mappings);
+      const comparison = compareCampaignVersions(original.parsed, { campaign, result }, {
+        solver: types.SOLVER_VERSION, identity: structure.identity,
+        engineeringIdentity: equipment.engineeringIdentity, historicalEngineeringIdentity: equipment.historicalEngineeringIdentity,
+      });
       const destination = path.join(out, 'current', `reproduce-${original.family}`);
       await fs.mkdir(destination, { recursive: true });
       await fs.writeFile(path.join(destination, 'campaign.json'), exported + '\n');
       await fs.writeFile(path.join(destination, 'comparison.json'), JSON.stringify(comparison, null, 2) + '\n');
       await fs.writeFile(path.join(destination, 'report.md'), decision.decisionReport(campaign, result, { commit: currentIdentity.commit, sourceTree: currentIdentity.tree }));
       const record = { family: original.family, parentOriginalSha256: original.sha256, originalSourceIdentity: original.parsed.sourceIdentity,
-        sourceIdentity: currentIdentity, originalSolver: '2.3.0', currentSolver: types.SOLVER_VERSION, legacyReplay: original.legacyReplay, historicalImportRejection,
+        sourceIdentity: currentIdentity, originalSolver: LEGACY_SOLVER, currentSolver: types.SOLVER_VERSION, legacyReplay: original.legacyReplay, historicalImportRejection,
         originalRanking: original.parsed.result.ranking, currentRanking: result.ranking, currentCoverage: result.coverage,
         currentStatus: result.status, comparison: { matches: comparison.matches, numericFields: comparison.numericFields, exactNumericFields: comparison.exactNumericFields,
           numericalChanges: comparison.numericalChanges.length, identityChanges: comparison.identityChanges.length, failures: comparison.differences.length },

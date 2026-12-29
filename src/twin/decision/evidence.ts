@@ -5,7 +5,7 @@ import { finiteNumber } from '../safety';
 import { experimentRecoveryReport } from '../experiment/report';
 import { constraints } from '../analysis/reports';
 import { summarize } from '../engine/simulation';
-import { validateDecisionCampaign, decisionCampaignIdentity } from './contract';
+import { validateDecisionCampaign, decisionCampaignIdentity, deriveDecisionInputs } from './contract';
 import { assembleDecisionResult, planDecisionCampaign } from './runner';
 import { DECISION_LIMITS, DECISION_VERSION, type DecisionCampaign, type DecisionExport, type DecisionResult } from './types';
 
@@ -49,6 +49,21 @@ export function exportDecisionCampaign(campaign:DecisionCampaign,result:Decision
   validateDecisionCampaign(campaign);validateDecisionResult(campaign,result);
   for(const [field,value] of Object.entries(sourceIdentity)){string(value,field,160);if(value.includes('/')||value.includes('\\'))throw Error('Source identity must be portable, not a filesystem path.');}
   return safeJSON({kind:'neptune-decision-evidence',version:DECISION_VERSION,campaign,result,evidenceIdentity:contentIdentity(campaign,result,sourceIdentity),sourceIdentity} satisfies DecisionExport);
+}
+/** Validate only the input deck of a recognized archive, never its outcomes. */
+export function historicalDecisionInputs(text: string) {
+  if (text.length > DECISION_LIMITS.bytes) throw Error('Decision import exceeds byte envelope.');
+  preflightJSON(text);
+  const archive: DecisionExport = JSON.parse(text);
+  const solver = archive?.campaign?.versions?.solver;
+  // Only the immediately preceding release has a reviewed input bridge.
+  if (solver !== '2.3.1') return null;
+  validateStructure(archive);
+  if (archive.kind !== 'neptune-decision-evidence' || archive.version !== DECISION_VERSION ||
+      archive.result?.campaignIdentity !== decisionCampaignIdentity(archive.campaign) ||
+      archive.evidenceIdentity !== contentIdentity(archive.campaign, archive.result, archive.sourceIdentity))
+    throw Error('Historical campaign identity mismatch.');
+  return { solver, inputs: deriveDecisionInputs(archive.campaign) };
 }
 export function importDecisionCampaign(text:string):DecisionExport {
   if(typeof text!=='string'||text.length>DECISION_LIMITS.bytes)throw Error('Decision import exceeds byte envelope.');preflightJSON(text);

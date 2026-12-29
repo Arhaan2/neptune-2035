@@ -1,4 +1,6 @@
-/** One bounded decision draft/evidence record; no telemetry or credentials. */
+/** Leave the pre-2.3.2 record intact for export and rollback. */
+import { SOLVER_VERSION } from '../twin/types';
+const CURRENT_KEY = 'current-' + SOLVER_VERSION;
 const DATABASE = 'neptune-decision-1';
 const STORE = 'campaign';
 const LIMIT = 64 * 1024 * 1024;
@@ -10,11 +12,11 @@ function open(): Promise<IDBDatabase> {
     request.onsuccess = () => resolve(request.result);
   });
 }
-export async function readDecisionDraft(): Promise<string | null> {
+export async function readDecisionDraft(key = CURRENT_KEY): Promise<string | null> {
   const db = await open();
   try {
     return await new Promise((resolve, reject) => {
-      const request = db.transaction(STORE, 'readonly').objectStore(STORE).get('current');
+      const request = db.transaction(STORE, 'readonly').objectStore(STORE).get(key);
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         if (request.result === undefined) resolve(null);
@@ -30,7 +32,7 @@ export async function writeDecisionDraft(text: string): Promise<void> {
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).put(text, 'current');
+      tx.objectStore(STORE).put(text, CURRENT_KEY);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);

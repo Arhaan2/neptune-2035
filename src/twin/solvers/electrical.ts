@@ -67,7 +67,17 @@ export function solveElectrical(input: ElectricalInput): ElectricalResult {
   const gridLossW = gridW * (1 - a.gridEfficiency);
   const batteryLossW = batteryDischargeW * (1 / a.dischargeEfficiency - 1) + batteryChargeW * (1 - a.chargeEfficiency);
   const facilityW = loadW + gridLossW + batteryLossW;
-  const batteryWh = input.dtS === 0 ? input.batteryWh : input.batteryWh + (a.chargeEfficiency * batteryChargeW - batteryDischargeW / a.dischargeEfficiency) * input.dtS / 3600;
+  let batteryWh = input.dtS === 0 ? input.batteryWh : input.batteryWh + (a.chargeEfficiency * batteryChargeW - batteryDischargeW / a.dischargeEfficiency) * input.dtS / 3600;
+  // Converting the exact available Wh to bus W and back can miss an endpoint
+  // by a few ulps. Never raise an initially sub-reserve state or hide a real overrun.
+  if (input.dtS > 0 && batteryChargeW > 0 && batteryWh > input.batteryCapacityWh) {
+    if (batteryWh - input.batteryCapacityWh > 1e-8) failure('numerical-failure', 'CHARGE_OVERRUN', 'Charging exceeded battery capacity.');
+    batteryWh = input.batteryCapacityWh;
+  }
+  if (input.dtS > 0 && batteryDischargeW > 0 && input.batteryWh >= reserveWh && batteryWh < reserveWh) {
+    if (reserveWh - batteryWh > 1e-8) failure('numerical-failure', 'DISCHARGE_OVERRUN', 'Discharging crossed the battery reserve.');
+    batteryWh = reserveWh;
+  }
   const residualW = gridW + batteryDischargeW / a.dischargeEfficiency - a.chargeEfficiency * batteryChargeW - facilityW;
   return finiteOutputs({ energizedNodes, itW, loadW, criticalPowered, gridW, batteryWh,
     batteryDischargeW, batteryChargeW, gridLossW, batteryLossW, facilityW, residualW,

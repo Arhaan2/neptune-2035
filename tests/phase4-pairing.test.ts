@@ -77,6 +77,8 @@ describe('PH4 fair faulted/unfaulted pairs and reported evidence', () => {
     if (!report.available) throw Error('Expected explicit whole-run report.');
     expect(report.units.shortfallAcceleratorS).toBe('accelerator-seconds of unmet requirement');
     expect(report.evidence.source).toMatch(/supplied evidence, not independently verified/);
+    expect(report.evidence.storageTiming).toContain('varied by 0.5 s');
+    expect(report.evidence.storageTiming).toContain('Battery temperature and aging are unmodeled');
     expect(report.evidence.trace).toMatch(/authoritative aggregate metrics/);
     expect(report.finalState.serviceableAccelerators).toBe(8);
     expect(report.metrics.shortfallAcceleratorS).toBe(80);
