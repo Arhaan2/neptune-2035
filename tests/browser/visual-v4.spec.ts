@@ -70,8 +70,19 @@ test('VIS4 scene-first shell keeps owners, form drafts and canonical paused chec
   expect(initial!.y).toBeLessThan(320);
   expect(initial!.width).toBeGreaterThan(900);
   expect(initial!.height).toBeGreaterThan(300);
+  // A classic scrollbar may disappear during a full-page capture or overlay.
+  // The inspector can flex, but this must not refit the campus camera.
+  // Measure the viewport directly, before the WebGL resize observer runs.
+  const viewport = page.locator('.twin-canvas-viewport');
+  const width = (await viewport.boundingBox())!.width;
+  const noScrollbar = await page.addStyleTag({ content: 'html { overflow-y: hidden; }' });
+  expect((await viewport.boundingBox())!.width).toBe(width);
+  await noScrollbar.evaluate(style => { style.parentNode!.removeChild(style); });
+  expect((await viewport.boundingBox())!.width).toBe(width);
   await expect(button(page, 'Campus view')).toBeInViewport();
   await expect(button(page, 'Presentation focus')).toBeInViewport();
+  await expect(button(page, 'Trip selected asset')).toBeInViewport();
+  await expect(button(page, 'Restore selected asset')).toBeInViewport();
   await select(page);
   await button(page, 'Cooling close-up').click();
   await expect.poll(async () => (await scene(page))?.visualKit.status).toBe('ready');
@@ -188,6 +199,10 @@ test('VIS4 responsive inspector has a visible route back, one semantic tree and 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./'); await ready(page);
   await expect(button(page, 'Expand inspector')).toBeVisible();
+  await expect(button(page, 'Campus view')).toHaveAttribute('aria-pressed', 'true');
+  const start = await button(page, 'Start').boundingBox();
+  const sheet = await page.locator('.twin-dock').boundingBox();
+  expect(start!.y + start!.height).toBeLessThanOrEqual(sheet!.y);
   await info.attach('V4-mobile-compact', { body: await page.screenshot(), contentType: 'image/png' });
   for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 900 }, { width: 844, height: 390 }, { width: 320, height: 568 }]) {
     await page.setViewportSize(viewport);
@@ -227,6 +242,22 @@ test('VIS4 responsive inspector has a visible route back, one semantic tree and 
   // Text enlargement is independent of 320 CSS-pixel reflow above.
   await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
   await expectNoHorizontalOverflow(page, 390);
+  // A horizontal fit alone can miss a zero-height grid row clipping the WebGL canvas.
+  for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(() => page.locator('canvas').evaluate(canvas => {
+      const scene = canvas.closest('.twin-scene')!.getBoundingClientRect();
+      const frame = canvas.getBoundingClientRect();
+      return Math.min(scene.bottom, frame.bottom) - Math.max(scene.top, frame.top);
+    })).toBeGreaterThan(220);
+  }
+  await button(page, 'Compare').click();
+  await expectNoHorizontalOverflow(page, 390);
+  await button(page, 'Design').press('Enter');
+  await expect(page.locator('.twin-dock-header strong')).toBeFocused();
+  await button(page, 'Close panel').press('Enter');
+  await expect(button(page, 'Design')).toBeFocused();
+  await button(page, 'Explore').click();
   await openPanel(page, 'Assets');
   const finder = page.getByLabel('Find asset ID', { exact: true });
   await finder.fill(cdu); await finder.focus(); await page.keyboard.press('Enter');

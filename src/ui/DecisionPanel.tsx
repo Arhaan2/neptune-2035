@@ -10,6 +10,14 @@ import type { Design, SimulationState } from '../twin/types';
 import { identity } from '../twin/persistence/structure';
 import { readDecisionDraft, writeDecisionDraft } from './decisionStorage';
 import './visuals/panels-v4.css';
+import './visuals/decision.css';
+
+function scenarioSummary(scenarios: DecisionCampaign['scenarios']) {
+  return scenarios.map(({ label, durationS }) => {
+    const duration = `${format(durationS)} s`;
+    return label.includes(` · ${duration}`) ? label : `${label} (${duration})`;
+  }).join(' / ');
+}
 
 const format = (value: number | null | undefined, digits = 3) => value == null ? 'unavailable' : value.toLocaleString('en-US', {maximumFractionDigits: digits});
 function download(name: string, content: string, type = 'application/json') {
@@ -129,33 +137,81 @@ export function DecisionPanel({hidden, activeDesign, state, busy, onLoad, onRun,
   }
   const req = (key: keyof DecisionCampaign['requirements'], value: number) => edit({...campaign, requirements: {...campaign.requirements, [key]: value}});
   return <section className="twin-card decision-panel" aria-label="Phase 6 decision support" hidden={hidden && !running && !problem && !executionNeedsAttention} data-background={hidden}>
-    <header className="decision-heading"><div><span className="twin-eyebrow">COMPARE / DECLARED CAMPAIGN</span><h2>Phase 6 · Decision support</h2></div><p>Simulated, design-stage prototype; physical validation pending.</p></header>
+    <header className="decision-heading">
+      <h2>Compare designs</h2>
+      <p>Simulated, design-stage prototype; physical validation pending.</p>
+    </header>
+    <section className="decision-setup decision-presets" aria-label="Decision campaign setup">
+      <div className="experiment-fields">
+        <label>Scenario preset<select aria-label="Decision fixture" aria-describedby="decision-reset-note" value={campaign.fixture} onChange={event => edit(createDecisionCampaign(event.target.value as DecisionFixture))}>{fixtures.map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+        <label>Objective<select aria-label="Decision objective" aria-describedby="decision-reset-note" value={campaign.objective.mode} onChange={event => edit(createDecisionCampaign(event.target.value === 'maximum-passing-workload' ? 'sizing' : 'transfer'))}><option value="minimum-included-cost">Lowest included cost for fixed workload</option><option value="maximum-passing-workload">Largest passing requested workload</option></select></label>
+        <label>Assumption cases<select aria-label="Decision assumption cases" value={campaign.sensitivities.length === 1 ? 'central' : 'paired'} onChange={event => edit({...campaign,sensitivities:structuredClone(event.target.value === 'central' ? PAIRED_SENSITIVITIES.slice(0,1) : PAIRED_SENSITIVITIES)})}><option value="central">Central estimate only</option><option value="paired">Central and eight paired OFAT cases</option></select></label>
+      </div>
+      <p id="decision-reset-note">Changing the preset or objective resets campaign settings to their defaults.</p>
+      <p className="decision-planned-scope">
+        <strong>{campaign.candidates.length} candidates × {campaign.scenarios.length} {campaign.scenarios.length === 1 ? 'scenario' : 'scenarios'} × {campaign.sensitivities.length} assumption {campaign.sensitivities.length === 1 ? 'case' : 'cases'}</strong>
+        <span>{scenarioSummary(campaign.scenarios)}</span>
+      </p>
+    </section>
     <section className="decision-run-controls" aria-label="Decision campaign controls and progress">
-    <div className="twin-actions"><button disabled={running || !current.plan || !recovered} onClick={() => void start()}>Start decision campaign</button><button disabled={!running} onClick={() => abort.current?.abort()}>Cancel decision campaign</button></div>
+    <div className="twin-actions"><button className="primary" disabled={running || !current.plan || !recovered} onClick={() => void start()}>Start decision campaign</button><button disabled={!running} onClick={() => abort.current?.abort()}>Cancel decision campaign</button></div>
     {(current.error || problem) && <p role="alert">{current.error || problem}</p>}
     {executionNeedsAttention && <output className="decision-execution-warning" data-testid="decision-execution-warning">Campaign execution requires attention: {executionIssues.length ? executionIssues.map(status => status.replaceAll('-', ' ')).join(', ') : 'incomplete coverage'}. {running ? 'Evaluation continues; coverage is unresolved.' : 'No final whole-campaign recommendation is available.'} {stale && 'This concerns retained results; campaign inputs have changed. '}Open Compare for scenario evidence and execution reasons.</output>}
     {/unavailable|not saved|retained but not loaded/i.test(storage) && <output className="decision-storage-warning">{storage}</output>}
-    <output data-testid="decision-coverage" data-status={running ? 'running' : result?.status ?? 'ready'} data-completed={result?.coverage.completed ?? 0} data-planned={result?.coverage.planned ?? current.plan?.totalRuns ?? 0} aria-live="polite">{result ? `${result.coverage.completed}/${result.coverage.planned} runs completed; ${result.coverage.fullyEvaluatedCandidates}/${result.plan.candidates} candidates fully evaluated. ${running ? 'Running' : result.status}.` : `Ready: ${current.plan?.totalRuns ?? 0} planned runs.`}</output>
+    <output data-testid="decision-coverage" data-status={running ? 'running' : result?.status ?? 'ready'} data-completed={result?.coverage.completed ?? 0} data-planned={result?.coverage.planned ?? current.plan?.totalRuns ?? 0} aria-live="polite">{result ? `${running ? 'Running' : result.status[0].toUpperCase() + result.status.slice(1)} · ${result.coverage.completed}/${result.coverage.planned} runs · ${result.coverage.fullyEvaluatedCandidates}/${result.plan.candidates} candidates fully evaluated` : `Ready: ${current.plan?.totalRuns ?? 0} planned runs.`}</output>
+    {running && current.plan && <progress aria-label="Decision campaign progress" value={result?.coverage.completed ?? 0} max={current.plan.totalRuns} />}
     {stale && <output data-testid="decision-stale">Results are stale: campaign inputs changed. Export retains the original evaluated definitions. Rerun the current inputs before using a recommendation.</output>}
     </section>
     <section className="decision-results" aria-label="Decision results and coverage evidence">
     {result && <>
-      <div className="decision-evaluated-scope"><h3>{evidenceCampaign.name}</h3><p>Evaluated coverage: {evidenceCampaign.scenarios.map(scenario => `${scenario.label} · ${format(scenario.durationS)} s`).join('; ')}. {result.plan.sensitivities} declared assumption {result.plan.sensitivities === 1 ? 'case' : 'cases'}.</p></div>
+      <div className="decision-evaluated-scope">
+        <h3>{evidenceCampaign.name}</h3>
+        <p>Evaluated coverage · {scenarioSummary(evidenceCampaign.scenarios)} · {result.plan.sensitivities} declared assumption {result.plan.sensitivities === 1 ? 'case' : 'cases'}</p>
+      </div>
       <div data-testid="decision-recommendation" data-ranking-status={stale ? 'stale' : result.ranking.status} className="decision-recommendation">
         <strong>{stale ? 'Historical result — inputs changed' : result.ranking.status.replaceAll('-', ' ')}</strong>
-        <p>{result.provenance === 'imported-supplied-evidence' && 'Imported supplied evidence. '}{evidenceCampaign.objective.mode === 'minimum-included-cost' ? 'Lowest included cost' : 'Largest passing requested workload'} across {result.plan.candidates} declared candidates and {result.plan.scenarios} scenarios. {result.ranking.winnerIds.length ? `Preferred evaluated candidate${result.ranking.winnerIds.length > 1 ? 's (tie)' : ''}: ${result.ranking.winnerIds.map(id => evidenceCampaign.candidates.find(item => item.id === id)?.label ?? id).join(', ')}.` : 'No compliant recommendation is available.'} {!result.ranking.scopeComplete && 'Evaluation is incomplete; any preferred candidates are provisional within completed coverage.'}</p>
-        {result.ranking.winnerIds.map(id => {const row=result.evaluations.find(item=>item.candidateId===id&&item.sensitivityId==='central');return <p className="decision-assessed-limits" key={id}>Assessed limits for {evidenceCampaign.candidates.find(item=>item.id===id)?.label ?? id}: {row?.requirements.filter(item=>item.class==='operating'&&item.scenarioId!=='nominal').map(item=>`${item.scenarioId} ${item.id}: ${format(item.actual)} ≤ ${format(item.threshold)} ${item.unit}; margin ${format(item.margin)} (${item.status})`).join('; ') || 'Zero nominal unmet demand and thermal violation required; inspect full constraint margins below.'}</p>;})}
+        <p>{result.provenance === 'imported-supplied-evidence' && 'Imported supplied evidence. '}
+          {evidenceCampaign.objective.mode === 'minimum-included-cost' ? 'Lowest included cost' : 'Largest passing requested workload'} across {result.plan.candidates} declared candidates and {result.plan.scenarios} {result.plan.scenarios === 1 ? 'scenario' : 'scenarios'}.
+          {!result.ranking.scopeComplete && ' Evaluation is incomplete. Any preferred candidates are provisional within completed coverage.'}
+        </p>
+        {result.ranking.winnerIds.length ? <p className="decision-preferred">
+          {result.ranking.winnerIds.length > 1 ? 'Preferred evaluated candidates (tie)' : 'Preferred evaluated candidate'} · <strong>
+            {result.ranking.winnerIds.map(id => evidenceCampaign.candidates.find(item => item.id === id)?.label ?? id).join(', ')}
+          </strong>
+        </p> : <p>No compliant recommendation is available.</p>}
+        {result.ranking.winnerIds.map(id => {
+          const row = result.evaluations.find(item => item.candidateId === id && item.sensitivityId === 'central');
+          const limits = row?.requirements.filter(item => item.class === 'operating');
+          return <details className="decision-assessed-limits" key={id}>
+            <summary>Assessed limits for {evidenceCampaign.candidates.find(item => item.id === id)?.label ?? id}</summary>
+            {limits?.length ? <ul>{limits.map((item, index) => <li key={index}>
+              {item.scenarioId} · {item.id} · {format(item.actual)} {item.operator === '<=' ? '≤' : item.operator} {format(item.threshold)} {item.unit} · margin {format(item.margin)} ({item.status})
+            </li>)}</ul> : <p>No operating limits recorded for this candidate.</p>}
+          </details>;
+        })}
         <p>{result.sensitivityConclusion}</p>{evidenceCampaign.scenarios.every(item => item.kind === 'nominal') && <p>Nominal-only coverage: this is not a fault-resilience recommendation.</p>}
+      </div>
+      <div className="decision-walkthrough">
+        <div className="twin-actions"><button disabled={running || busy || !preparedWalkthrough} onClick={() => {try{onWalkthrough(evidenceCampaign,result);setProblem('');}catch(error){setProblem(String(error));}}}>Start result walkthrough</button></div>
+        <p>{preparedWalkthrough ? <>Ready to load <strong>{preparedWalkthrough.designSummary.candidateLabel}</strong> · {preparedWalkthrough.designSummary.scenarioLabel} · run <code>{preparedWalkthrough.run.id}</code>. </> : 'Complete the declared campaign to prepare a walkthrough. '}Starting saves your project in Compare and loads the evaluated result. Choose chapters or Play presentation. Default saves exclude private observations and stream URLs. A design revision resets observation mappings.</p>
       </div>
       {/* Keyboard users need to scroll the complete candidate evidence table. */}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-      <section className="decision-table-scroll" aria-label="Scrollable decision candidate comparison" tabIndex={0}><table className="decision-table"><caption>Central assumptions · full-run operating evidence</caption><thead><tr><th>Candidate / requested capacity</th><th>Included cost, USD</th><th>Feasibility / coverage</th><th>Worst unmet accelerator-s</th><th>Total / longest interruption, s</th><th>Confirmed recovery, absolute s</th><th>Thermal duration, s / upstream peak, W</th><th>Reasons and limiting requirements</th><th>Inspect</th></tr></thead><tbody>{result.evaluations.filter(row => row.sensitivityId === 'central').map(row => <tr key={row.candidateId} data-testid={`decision-row-${row.candidateId}`}><th>{evidenceCampaign.candidates.find(item => item.id === row.candidateId)?.label ?? row.candidateId}<br/>{format(row.workload,0)} requested</th><td>{row.includedCost.completeWithinIncludedScope ? format(row.rankingCostUSD,2) : `Unknown total; known subtotal ${format(row.includedCost.totalUSD,2)}`}<br/>{evidenceCampaign.objective.rankingCostBasis}<details><summary>Included cost breakdown</summary><p>Equipment {format(row.includedCost.equipment,2)}; installation {format(row.includedCost.installation,2)}; contingency {format(row.includedCost.contingency,2)} USD. Budget cost {format(row.budgetCostUSD,2)} USD. {row.includedCost.exclusions}</p><pre>{JSON.stringify(row.includedCost.rows,null,2)}</pre></details></td><td>{row.feasibility}<br/>{row.execution}<br/>{row.completedRuns}/{row.requiredRuns} runs</td><td>{format(row.worst.shortfallAcceleratorS)}</td><td>{format(row.worst.totalInterruptionS)} / {format(row.worst.longestInterruptionS)}</td><td>{format(row.worst.recoveryConfirmationS)}</td><td>{format(row.worst.thermalViolationS)} / {format(row.worst.peakSupplyW)}</td><td>{row.reasons.length ? <details><summary>{row.reasons.length} reported requirement issues</summary>{row.reasons.map((reason,index)=><p key={index}>{reason}</p>)}</details> : 'All evaluated requirements satisfied.'}<details><summary>Exact constraint margins</summary>{row.requirements.map((item,index) => <p key={`${item.id}-${index}`}>{item.class} · {item.id}: {item.status}; {format(item.actual,8)} {item.operator} {format(item.threshold,8)} {item.unit}, margin {format(item.margin,8)}, tolerance {item.tolerance}. {item.scenarioId ?? 'design'} / {item.sensitivityId}; {item.assetIds.join(', ')} {item.timeS === null ? '' : `at ${item.timeS} s`}. {item.reason}</p>)}</details></td><td><button onClick={() => inspect(row.candidateId)}>Inspect candidate</button></td></tr>)}</tbody></table></section>
+      <section className="decision-table-scroll" aria-label="Scrollable decision candidate comparison" tabIndex={0}><table className="decision-table"><caption>Central assumptions · full-run operating evidence</caption><thead><tr><th>Candidate / requested capacity</th><th>Included cost, USD</th><th>Feasibility / coverage</th><th>Worst unmet accelerator-s</th><th>Total / longest interruption, s</th><th>Confirmed recovery, absolute s</th><th>Thermal duration, s / upstream peak, W</th><th>Reasons and limiting requirements</th></tr></thead><tbody>{result.evaluations.filter(row => row.sensitivityId === 'central').map(row => <tr key={row.candidateId} data-testid={`decision-row-${row.candidateId}`}><th scope="row">{evidenceCampaign.candidates.find(item => item.id === row.candidateId)?.label ?? row.candidateId}<br/>{format(row.workload,0)} requested<button aria-pressed={selected === row.candidateId} onClick={() => inspect(row.candidateId)}>Inspect candidate</button></th><td>{row.includedCost.completeWithinIncludedScope ? format(row.rankingCostUSD,2) : `Unknown total; known subtotal ${format(row.includedCost.totalUSD,2)}`}<br/>{evidenceCampaign.objective.rankingCostBasis}<details><summary>Included cost breakdown</summary><p>Equipment {format(row.includedCost.equipment,2)}; installation {format(row.includedCost.installation,2)}; contingency {format(row.includedCost.contingency,2)} USD. Budget cost {format(row.budgetCostUSD,2)} USD. {row.includedCost.exclusions}</p><pre>{JSON.stringify(row.includedCost.rows,null,2)}</pre></details></td><td>{row.feasibility}<br/>{row.execution}<br/>{row.completedRuns}/{row.requiredRuns} runs</td><td>{format(row.worst.shortfallAcceleratorS)}</td><td>{format(row.worst.totalInterruptionS)} / {format(row.worst.longestInterruptionS)}</td><td>{format(row.worst.recoveryConfirmationS)}</td><td>{format(row.worst.thermalViolationS)} / {format(row.worst.peakSupplyW)}</td><td>{row.reasons.length ? <details><summary>{row.reasons.length} reported requirement issues</summary>{row.reasons.map((reason,index)=><p key={index}>{reason}</p>)}</details> : 'All evaluated requirements satisfied.'}<details><summary>Exact constraint margins</summary>{row.requirements.map((item,index) => <p key={`${item.id}-${index}`}>{item.class} · {item.id}: {item.status}; {format(item.actual,8)} {item.operator} {format(item.threshold,8)} {item.unit}, margin {format(item.margin,8)}, tolerance {item.tolerance}. {item.scenarioId ?? 'design'} / {item.sensitivityId}; {item.assetIds.join(', ')} {item.timeS === null ? '' : `at ${item.timeS} s`}. {item.reason}</p>)}</details></td></tr>)}</tbody></table></section>
       <details><summary>Paired sensitivity rankings and feasible sets</summary>{result.sensitivityRankings.map(ranking => <p key={ranking.sensitivityId}>{ranking.sensitivityId}: {ranking.status}; preferred {ranking.winnerIds.join(', ') || 'none'}; feasible {ranking.feasibleCandidateIds.join(', ') || 'none'}; unresolved {ranking.unresolvedCandidateIds.join(', ') || 'none'}.</p>)}</details>
-      <div className="decision-walkthrough"><div className="twin-actions"><button disabled={running || busy || !preparedWalkthrough} onClick={() => {try{onWalkthrough(evidenceCampaign,result);setProblem('');}catch(error){setProblem(String(error));}}}>Start result walkthrough</button></div><p>{preparedWalkthrough ? <>Ready to load <strong>{preparedWalkthrough.designSummary.candidateLabel}</strong> · {preparedWalkthrough.designSummary.scenarioLabel} · run <code>{preparedWalkthrough.run.id}</code>. </> : 'Complete the declared campaign to prepare a walkthrough. '}Start saves the prior project in Compare before loading this evaluated result. Then choose manual chapters or Play presentation. Default saves exclude private observations and stream URLs; a changed design revision resets observation mappings.</p></div>
     </>}
-    {!result && <p className="decision-empty">Choose the declared campaign below, then start evaluation. No candidate is recommended before full-run evidence is available.</p>}
+    {!result && <div className="decision-section-heading">
+      <h3>Candidate designs</h3>
+      <p>Inspect a design without changing your active project.</p>
+    </div>}
     </section>
-    {!result && <div className="twin-actions">{campaign.candidates.map(item => <button key={item.id} onClick={() => inspect(item.id)}>Inspect candidate · {item.label}</button>)}</div>}
+    {!result && <div className="twin-actions decision-candidates">{campaign.candidates.map(item => {
+      const [name, ...description] = item.label.split(' · ');
+      return <button key={item.id} aria-label={`Inspect candidate · ${item.label}`} aria-pressed={selected === item.id} onClick={() => inspect(item.id)}>
+        <span>{name}{description.length > 0 && <small>{description.join(' · ')}</small>}</span>
+        <span>Inspect</span>
+      </button>;
+    })}</div>}
     {candidate && <section className="decision-inspection" aria-label="Decision candidate inspection"><h3>{candidate.label}</h3>
       <p>{result ? `Inspecting the original evaluated campaign: ${inspectedCampaign!.name}. ${stale ? 'These historical results are stale for the edited inputs. Loading or running here uses the original evaluated definition; start a new campaign to evaluate the current inputs.' : 'Scenario and assumption choices use the definitions retained with these results.'}` : 'Inspecting the current campaign plan; no evaluated result is selected.'}</p>
       {!selectedRun && <output>No matching declared run is available for this candidate. Loading and running are unavailable.</output>}
@@ -167,27 +223,20 @@ export function DecisionPanel({hidden, activeDesign, state, busy, onLoad, onRun,
       {result && selectedRun && <DecisionTimeComparison campaign={evidenceCampaign} result={result} scenarioId={selectedRun.scenarioId} sensitivityId={selectedRun.sensitivityId} />}
       <details><summary>Resolved design, fault targets and actual initialization</summary><pre>{JSON.stringify(selectedRun ?? candidate,null,2)}</pre></details>
     </section>}
-    <section className="decision-setup" aria-label="Decision campaign setup">
-    <div className="decision-section-heading"><h3>Campaign setup</h3><p>Requirements · scenario coverage · included-cost scope</p></div>
-    <p>Choose among a declared discrete menu using full experiment histories. Included cost is an assumption-based equipment, installation and contingency estimate in USD; excluded costs remain unassessed.</p>
-    <p className="decision-planned-scope">Planned coverage: {campaign.candidates.length} candidates · {campaign.scenarios.map(scenario => `${scenario.label} (${format(scenario.durationS)} s)`).join('; ')} · {campaign.sensitivities.length} assumption {campaign.sensitivities.length === 1 ? 'case' : 'cases'}.</p>
-    <div className="experiment-fields">
-      <label>Named demonstration<select aria-label="Decision fixture" value={campaign.fixture} onChange={event => edit(createDecisionCampaign(event.target.value as DecisionFixture))}>{fixtures.map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select></label>
-      <label>Objective<select aria-label="Decision objective" value={campaign.objective.mode} onChange={event => edit(createDecisionCampaign(event.target.value === 'maximum-passing-workload' ? 'sizing' : 'transfer'))}><option value="minimum-included-cost">Lowest included cost for fixed workload</option><option value="maximum-passing-workload">Largest passing requested workload</option></select></label>
-      <label>Assumption cases<select aria-label="Decision assumption cases" value={campaign.sensitivities.length === 1 ? 'central' : 'paired'} onChange={event => edit({...campaign,sensitivities:structuredClone(event.target.value === 'central' ? PAIRED_SENSITIVITIES.slice(0,1) : PAIRED_SENSITIVITIES)})}><option value="central">Central estimate only</option><option value="paired">Central and eight paired OFAT cases</option></select></label>
-    </div>
+    <section className="decision-setup decision-limits" aria-label="Campaign limits and execution plan">
     <details className="decision-requirements" open><summary>Requirements and included-cost assumptions</summary><div className="experiment-fields">
-      <label>Budget, USD (blank = unset)<input aria-label="Decision budget USD" type="number" min="0" value={campaign.objective.budgetUSD ?? ''} onChange={event => edit({...campaign, objective:{...campaign.objective, budgetUSD: event.target.value === '' ? null : Number(event.target.value)}})}/></label>
+      <label>Budget, USD<input placeholder="No budget set" aria-label="Decision budget USD" type="number" min="0" value={campaign.objective.budgetUSD ?? ''} onChange={event => edit({...campaign, objective:{...campaign.objective, budgetUSD: event.target.value === '' ? null : Number(event.target.value)}})}/></label>
       <label>Budget basis<select aria-label="Decision budget basis" value={campaign.objective.budgetBasis} onChange={event => edit({...campaign, objective:{...campaign.objective, budgetBasis:event.target.value as 'central'|'upper-bound'}})}><option value="central">Central included cost</option><option value="upper-bound">Upper included-cost bound</option></select></label>
       <label>Ranking cost basis<select aria-label="Decision ranking cost basis" value={campaign.objective.rankingCostBasis} onChange={event => edit({...campaign, objective:{...campaign.objective, rankingCostBasis:event.target.value as 'central'|'upper-bound'}})}><option value="central">Central included cost</option><option value="upper-bound">Upper included-cost bound</option></select></label>
-      <label>Upstream supply ceiling, W (blank = unset)<input aria-label="Decision supply ceiling W" type="number" min="0" value={campaign.objective.supplyCeilingW ?? ''} onChange={event => edit({...campaign, objective:{...campaign.objective, supplyCeilingW:event.target.value === '' ? null : Number(event.target.value)}})}/></label>
+      <label>Upstream supply ceiling, W<input placeholder="No ceiling set" aria-label="Decision supply ceiling W" type="number" min="0" value={campaign.objective.supplyCeilingW ?? ''} onChange={event => edit({...campaign, objective:{...campaign.objective, supplyCeilingW:event.target.value === '' ? null : Number(event.target.value)}})}/></label>
       <label>Fault unmet demand limit, accelerator-s<input aria-label="Decision fault unmet accelerator seconds" type="number" min="0" value={campaign.requirements.faultUnmetAcceleratorS} onChange={event => req('faultUnmetAcceleratorS', Number(event.target.value))}/></label>
       <label>Total service interruption limit, s<input aria-label="Decision interruption seconds" type="number" min="0" value={campaign.requirements.totalInterruptionS} onChange={event => req('totalInterruptionS', Number(event.target.value))}/></label>
       <label>Confirmed recovery deadline, absolute s<input aria-label="Decision recovery deadline seconds" type="number" min="0" value={campaign.requirements.recoveryConfirmationDeadlineS} onChange={event => req('recoveryConfirmationDeadlineS', Number(event.target.value))}/></label>
       <label>Continuous recovery dwell, s<input aria-label="Decision recovery dwell seconds" type="number" min="0" value={campaign.requirements.recoveryDwellS} onChange={event => req('recoveryDwellS', Number(event.target.value))}/></label>
       <label>Thermal-limit duration allowance, s<input aria-label="Decision thermal violation seconds" type="number" min="0" value={campaign.requirements.thermalViolationS} onChange={event => req('thermalViolationS', Number(event.target.value))}/></label>
     </div>
-    <p>Nominal unmet demand must be zero. Requested useful accelerators, installed capacity and utilization are distinct. Recovery deadline uses absolute evaluation time; continuous dwell confirmation is required after interruption.</p>
+    <p>Included cost covers estimated equipment, installation and contingency in USD. Excluded costs remain unassessed.</p>
+    <p>Nominal unmet demand must be zero. Requested useful accelerators, installed capacity and utilization are distinct. Recovery requires continuous dwell after interruption, measured against an absolute deadline.</p>
     </details>
     <details><summary>Inspect candidate menu, scenarios, sensitivities and execution plan</summary>
       <p>{current.plan ? `${current.plan.candidates} candidates × ${current.plan.scenarios} scenarios × ${current.plan.sensitivities} assumption cases; ${current.plan.totalRuns} planned runs, ${current.plan.sharedBaselines} baseline references shared. At most ${campaign.execution.concurrency} concurrent workers.` : 'No valid execution plan.'}</p>

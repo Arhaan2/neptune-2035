@@ -276,7 +276,6 @@
   max-width: 95%;
 }
 .twin-comparison-scene .twin-scale-caption span:first-child,
-.twin-comparison-scene .twin-scale-caption span:nth-child(2),
 .twin-comparison-scene .twin-asset-label small {
   display: none;
 }

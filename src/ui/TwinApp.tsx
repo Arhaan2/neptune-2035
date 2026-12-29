@@ -19,15 +19,32 @@ import { counterfactualDefinition } from '../twin/experiment/runner';
 import { createExperimentDefinition } from '../twin/experiment/definition';
 import { REFERENCE_CATALOG, resolveSpecification, roleForAsset, equipmentFor, updateEconomicAssumptions, installedEquipmentIdentity, engineeringIdentity } from '../twin/catalog/equipment';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
-  Waves,
+  Activity,
+  ArrowRightLeft,
+  Blocks,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  CircleHelp,
+  Compass,
+  Database,
+  Folder,
+  Maximize2,
+  Minimize2,
+  PanelsTopLeft,
+  Ruler,
+  ScanLine,
+  SlidersHorizontal,
+  StepForward,
+  UnfoldHorizontal,
   Play,
   Pause,
   RotateCcw,
   Layers,
   Box,
   Droplets,
-  Download,
   X,
 } from 'lucide-react';
 import {
@@ -80,6 +97,7 @@ import {
 } from '../twin/persistence/structure';
 import './twin.css';
 import './visuals/shell-v4.css';
+import './visuals/workspace.css';
 import './visuals/walkthrough-v5.css';
 const TwinScene = lazy(() => import('../scene/TwinScene'));
 const romans = ['I', 'II', 'III'],
@@ -200,27 +218,42 @@ interface Compared {
   design: Design;
   state: SimulationState;
 }
+const workspaces = { Explore: Compass, Operate: Activity, Compare: ArrowRightLeft };
+const panels = [
+  { id: 'inspection', title: 'Inspector', short: 'Inspect', icon: ScanLine },
+  { id: 'assets', title: 'Assets', short: 'Assets', icon: Blocks },
+  { id: 'design', title: 'Design', short: 'Design', icon: SlidersHorizontal },
+  { id: 'data', title: 'Data & replay', short: 'Data', icon: Database },
+  { id: 'evidence', title: 'Constraints & sources', short: 'Sources', icon: BookOpen },
+] as const;
+
 export default function TwinApp() {
   const [config, setConfig] = useState<DesignConfig>(DEFAULT_CONFIG),
     [designOverride, setDesignOverride] = useState<Design | null>(null),
     [workspace, setWorkspace] = useState<'Explore' | 'Operate' | 'Compare'>(
       'Explore',
     ),
-    [detail, setDetail] = useState<'inspection' | 'assets' | 'design' | 'data' | 'evidence'>(
-      'inspection',
-    );
+    [detail, setDetail] = useState<(typeof panels)[number]['id']>('inspection');
   // UI density lives outside project persistence and never changes engine inputs.
   const [presentationFocus, setPresentationFocus] = useState(false);
   const [streamSummary, setStreamSummary] = useState('');
   const activeOverlay = useRef<HTMLDetailsElement | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
   const [panelExpanded, setPanelExpanded] = useState(false);
+  const panelNav = useRef<HTMLElement>(null);
+  const dockHeading = useRef<HTMLElement>(null);
+  const dockBody = useRef<HTMLDivElement>(null);
+  const closePanel = () => {
+    setPanelOpen(false);
+    panelNav.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+  };
   const openPanel = (panel: typeof detail) => {
+    if (detail !== panel) dockBody.current?.scrollTo(0, 0);
     setDetail(panel);
     setPanelOpen(true);
     setPanelExpanded(true);
   };
-  const panelTitle = detail === 'inspection' ? 'Inspector' : detail === 'data' ? 'Data & replay' : detail === 'evidence' ? 'Constraints & sources' : detail === 'assets' ? 'Assets' : 'Design';
+  const panelTitle = panels.find(panel => panel.id === detail)!.title;
   const design = useMemo(
       () => designOverride ?? buildDesign(config),
       [config, designOverride],
@@ -509,6 +542,13 @@ export default function TwinApp() {
             ? 'platform'
             : 'campus'
     : focus;
+  const viewTitle = inside ? 'Module interior'
+    : effectiveFocus === 'campus' ? 'Campus overview'
+    : effectiveFocus === 'top' ? 'Plan view'
+    : effectiveFocus === 'cooling' ? 'Cooling system'
+    : effectiveFocus === 'platform' ? 'Platform view'
+    : effectiveFocus === 'module' ? 'Module view'
+    : asset?.name ?? selectedId;
   const effectiveXray = xray || (demo && (state?.timeS ?? 0) >= 10);
   const sceneRegion = useRef<HTMLDivElement>(null);
   const storyRegion = useRef<HTMLDivElement>(null);
@@ -840,6 +880,7 @@ export default function TwinApp() {
         onReady: () => setSceneReady(true),
       }
     : null;
+  const inspectionContext = <InspectionContext current={state} display={displayState} mode={inspection.mode} status={inspection.status} requestedTimeS={inspection.requestedTimeS} resolution={inspection.resolution} origin={sourceOrigin} onReturn={() => {pauseWalkthrough('Returned to the loaded current checkpoint.');inspection.returnToCurrent();setInspectedEventId(null);}} onCancel={() => {pauseWalkthrough('Historical inspection cancelled.');inspection.returnToCurrent(true);}} />;
   return (
     <main
       className="twin-app"
@@ -877,31 +918,37 @@ export default function TwinApp() {
       }}
     >
       <header className="twin-header">
-        <a className="twin-brand" href="./">
-          <Waves size={27} />
-          <span>
-            NEPTUNE <small>Blue Hour</small>
-          </span>
-        </a>
+        <h1 className="twin-wordmark">
+          <a className="twin-brand" href="./" title="NEPTUNE · Blue Hour">
+            <svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2.5">
+              <path d="M3 17a15 15 0 0 1 30 0M5 25c6 10 20 11 26 0" />
+              <path d="M2 21c7 0 8-8 16-5s9 6 16 1M9 24c9-6 10 5 18 0" />
+            </svg>
+            NEPTUNE
+          </a>
+        </h1>
         <nav aria-label="Workspaces">
-          {(['Explore', 'Operate', 'Compare'] as const).map((w) => (
-            <button
-              className={workspace === w ? 'active' : ''}
-              aria-pressed={workspace === w}
-              key={w}
-              onClick={() => {
-                setWorkspace(w);
-                setDemo(false);
-              }}
-            >
-              {w}
-            </button>
-          ))}
+          {(['Explore', 'Operate', 'Compare'] as const).map(w => {
+            const Icon = workspaces[w];
+            return (
+              <button
+                className={workspace === w ? 'active' : ''}
+                aria-pressed={workspace === w}
+                key={w}
+                onClick={() => {
+                  setWorkspace(w);
+                  setDemo(false);
+                }}
+              >
+                <Icon size={17} aria-hidden="true" /><span>{w}</span>
+              </button>
+            );
+          })}
         </nav>
-        <span className="twin-header-status">{sim.error ? 'Simulation error' : sim.busy ? 'Solving' : sim.running ? 'Running' : 'Paused'} · {state?.timeS ?? 0} s</span>
+        <span className="twin-header-status" data-state={sim.error ? 'error' : sim.busy ? 'busy' : sim.running ? 'running' : 'paused'}>{sim.error ? 'Simulation error' : sim.busy ? 'Solving' : sim.running ? 'Running' : 'Paused'} · {state?.timeS ?? 0} s</span>
         <div className="twin-header-end">
           <details className="twin-project-menu" data-ui-overlay data-layout-control>
-            <summary>Project actions</summary>
+            <summary title="Project actions"><Folder size={17} aria-hidden="true" /><span>Project actions</span><ChevronDown size={14} aria-hidden="true" /></summary>
         <div className="twin-project-content">
           <label className="twin-file">
             Import project
@@ -993,33 +1040,42 @@ export default function TwinApp() {
             <option value="report">Engineering report</option>
             <option value="gltf">Dimensioned glTF</option>
           </select>
-          <Download size={14} />
+
         </div>
           </details>
-          <button type="button" data-layout-control aria-pressed={presentationFocus} onClick={(event) => {
+          <button className="twin-focus-toggle" type="button" data-layout-control title={presentationFocus ? 'Exit presentation focus' : 'Presentation focus'} aria-pressed={presentationFocus} onClick={(event) => {
             if (!presentationFocus) event.currentTarget.closest('main')?.querySelectorAll<HTMLDetailsElement>('details[data-ui-overlay][open]').forEach(element => { element.open = false; });
             if (temporaryPresentation.current) temporaryPresentation.current.focusOwned = false;
             setPresentationFocus(value => !value);
           }}>
-            {presentationFocus ? 'Exit presentation focus' : 'Presentation focus'}
+            {presentationFocus ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}
+            <span>{presentationFocus ? 'Exit presentation focus' : 'Presentation focus'}</span>
           </button>
         </div>
       </header>
       <div className="twin-mode">
         <span><i />Simulated, design-stage prototype; physical validation pending.</span>
-        <span>{design.revision} · 1 world unit = 1 m</span>
+        <span>{design.revision}</span>
       </div>
       {compareBusy && <output className="twin-stream-status" aria-live="polite">Paired scenario comparison is evaluating · active project retained.</output>}
       {streamSummary && <output className="twin-stream-status" data-testid="stream-summary" aria-live="polite">{streamSummary}</output>}
-      <div className="twin-panel-nav" aria-label="Working panels" hidden={presentationFocus} data-layout-control>
-        {([['inspection', 'Inspector'], ['assets', 'Assets'], ['design', 'Design'], ['data', 'Data & replay'], ['evidence', 'Constraints & sources']] as const).map(([id, label]) =>
-          <button type="button" key={id} aria-pressed={panelOpen && detail === id} aria-controls={`panel-${id}`} onClick={() => openPanel(id)}>{label}</button>)}
-        <details className="twin-workspace-help" data-ui-overlay><summary>Workspace help</summary>
-          <WorkspaceGuide workspace={workspace} onAssets={() => openPanel('assets')} onEquipment={() => openPanel('inspection')} onCampus={() => {setInside(false);setFocus('campus');setResetId(value=>value+1);setDemo(false);}} />
-        </details>
-      </div>
       <div className="twin-layout">
-
+        <nav ref={panelNav} className="twin-panel-nav" aria-label="Working panels" hidden={presentationFocus} data-layout-control>
+          {panels.map(({ id, title, short, icon: Icon }) =>
+            <button type="button" key={id} aria-label={title} title={title} aria-pressed={panelOpen && detail === id} aria-controls={`panel-${id}`} onClick={(event) => {
+              if (event.detail !== 0) return openPanel(id);
+              // Reveal the heading before moving focus. Deferring to the next frame
+              // can steal the user's next keystroke from a panel control.
+              flushSync(() => openPanel(id));
+              dockHeading.current?.focus();
+            }}>
+              <Icon size={20} aria-hidden="true" /><span>{short}</span>
+            </button>)}
+          <details className="twin-workspace-help" data-ui-overlay>
+            <summary title="Workspace help"><CircleHelp size={20} aria-hidden="true" /><span className="help-label"><span className="visually-hidden">Workspace </span>help</span></summary>
+            <WorkspaceGuide workspace={workspace} onAssets={() => openPanel('assets')} onEquipment={() => openPanel('inspection')} onCampus={() => {setInside(false);setFocus('campus');setResetId(value=>value+1);setDemo(false);}} />
+          </details>
+        </nav>
         <section className="twin-center">
           <div data-workspace-panel="Compare" className="twin-comparison-workspace">
           <DecisionPanel hidden={!showComparison} activeDesign={design} state={state} busy={sim.busy||compareBusy} onInspectEvidence={inspectDecisionEvidence} onWalkthrough={startResultWalkthrough}
@@ -1240,7 +1296,7 @@ export default function TwinApp() {
           )}
 
           </div>
-          <InspectionContext current={state} display={displayState} mode={inspection.mode} status={inspection.status} requestedTimeS={inspection.requestedTimeS} resolution={inspection.resolution} origin={sourceOrigin} onReturn={() => {pauseWalkthrough('Returned to the loaded current checkpoint.');inspection.returnToCurrent();setInspectedEventId(null);}} onCancel={() => {pauseWalkthrough('Historical inspection cancelled.');inspection.returnToCurrent(true);}} />
+          {inspection.mode === 'history' && inspectionContext}
           <div className="twin-story-stage" ref={storyRegion}>
           {walkthrough && shot && <WalkthroughPanel walkthrough={walkthrough} index={walkthroughIndex} shot={shot} shotIndex={playback.shotIndex} shotCount={shots.length} playback={playback} scene={presentationScene} reducedMotion={reducedMotion} historyMatches={displayedShotMatches} displayedModule={selectedState ?? null} displayTimeS={displayState?.timeS ?? null}
             onStep={navigateWalkthrough} onShot={shotIndex => dispatchPlayback({type:'navigate',shotIndex})} onPlay={playPresentation} onPause={() => pauseWalkthrough()} onResume={() => dispatchPlayback({type:'resume'})} onRestart={() => dispatchPlayback({type:'restart'})} onExit={exitWalkthrough}
@@ -1250,22 +1306,16 @@ export default function TwinApp() {
           <div className="twin-scene-shell" ref={sceneRegion}
             data-detail-view={!inside && (effectiveFocus === 'cooling' || (effectiveFocus === 'selection' && ['pump', 'exchanger', 'cdu'].includes(asset?.type ?? '')))}>
             <div className="twin-scene-caption">
-              <span>
-                {focus === 'campus'
-                  ? 'FACILITY / DIMENSIONED MODEL'
-                  : `INSPECT / ${asset?.type.toUpperCase() ?? 'MODULE'}`}
-              </span>
-              <strong>
-                {focus === 'campus'
-                  ? `${design.modules.length} modules · ${num(design.rackCount, 0)} exact racks`
-                  : asset?.type === 'cdu' ? 'Coolant distribution unit' : asset?.name ?? selectedId}
-              </strong>
-              {<div className="twin-scene-selected" data-testid="scene-selected-identity">
+              <div className="twin-view-title">
+                <strong>{viewTitle}</strong>
+                <span>{design.modules.length} {design.modules.length === 1 ? 'module' : 'modules'} · {num(design.rackCount, 0)} {design.rackCount === 1 ? 'rack' : 'racks'}</span>
+              </div>
+              <div className="twin-scene-selected" data-testid="scene-selected-identity">
                 <code>{selectedId}</code>
                 <span className={`twin-scene-state ${assetOperatingStatus(displayState, selectedId)}`}>
                   {assetOperatingStatus(displayState, selectedId)} · simulated
                 </span>
-              </div>}
+              </div>
             </div>
             {sceneProps ? (
               <Suspense
@@ -1291,17 +1341,20 @@ export default function TwinApp() {
                 aria-pressed={exploded}
                 onClick={() => {if (temporaryPresentation.current) temporaryPresentation.current.appearanceOwned = false; setExploded(!exploded);}}
               >
-                Explode
+                <UnfoldHorizontal size={16} aria-hidden="true" /> Explode
               </button>
               <button
+                aria-label="Dimensions"
                 aria-pressed={dimensions}
                 onClick={() => setDimensions(!dimensions)}
               >
-                Dimensions
+                <Ruler size={16} aria-hidden="true" />
+                <span className="wide-label">Dimensions</span><span className="compact-label">Size</span>
               </button>
               <button
+                aria-label="Cooling close-up"
                 title="Inspect the selected module’s cooling system"
-                aria-pressed={focus === 'cooling' && !inside}
+                aria-pressed={effectiveFocus === 'cooling' && !inside}
                 onClick={() => {
                   setInside(false);
                   setFocus('cooling');
@@ -1310,19 +1363,23 @@ export default function TwinApp() {
                   setDemo(false);
                 }}
               >
-                <Droplets size={15} /> Cooling close-up
+                <Droplets size={15} /> <span>Cooling<span className="wide-label"> close-up</span></span>
               </button>
               <button
+                aria-label={inside ? 'Exit interior' : 'Inside module'}
+                aria-pressed={inside}
                 onClick={() => {
                   setInside(!inside);
                   setXray(true);
                   setDemo(false);
                 }}
               >
-                {inside ? 'Exit interior' : 'Inside module'}
+                <Box size={16} aria-hidden="true" />
+                <span>{inside ? 'Exit' : 'Inside'}<span className="wide-label">{inside ? ' interior' : ' module'}</span></span>
               </button>
               <button
                 aria-label="Campus view"
+                aria-pressed={!inside && effectiveFocus === 'campus'}
                 onClick={() => {
                   setInside(false);
                   setFocus('campus');
@@ -1330,60 +1387,22 @@ export default function TwinApp() {
                   setDemo(false);
                 }}
               >
-                <RotateCcw size={15} /> Campus view
+                <RotateCcw size={15} /> <span>Campus<span className="wide-label"> view</span></span>
               </button>
               <button
+                aria-pressed={!inside && effectiveFocus === 'top'}
                 onClick={() => {
+                  setInside(false);
+                  setDemo(false);
                   setFocus('top');
                   setDimensions(true);
                   setResetId((v) => v + 1);
                 }}
               >
-                Plan
+                <PanelsTopLeft size={16} aria-hidden="true" /> Plan
               </button>
             </div>
           </div>
-          </div>
-          <div className="twin-metric-context">Campus metrics · {inspection.mode === 'history' ? 'displayed historical boundary' : 'current model'} · {displayState ? `${displayState.timeS} s` : 'unavailable'} · {sourceOrigin}</div>
-          <div className="twin-metrics">
-            {[
-              [
-                'Provisioned',
-                `${num(design.provisionedAccelerators, 0)}`,
-                `${design.nodeCount} whole servers`,
-              ],
-              [
-                'Facility draw',
-                summary ? `${num(summary.facilityW / 1e6, 2)} MW` : 'Unknown',
-                'IT + cooling + conversion',
-              ],
-              [
-                'Workload available',
-                num(summary?.availableAccelerators ?? NaN, 0),
-                `${num(summary?.energizedAccelerators ?? NaN, 0)} energized`,
-              ],
-              [
-                'Bulk coolant',
-                summary ? `${num(summary.maxCoolantK - 273.15, 2)} °C` : '—',
-                'Maximum modeled module',
-              ],
-            ].map(([label, value, note]) => (
-              <div key={label}>
-                <span>{label}</span>
-                <strong
-                  data-testid={
-                    label === 'Facility draw'
-                      ? 'twin-power'
-                      : label === 'Bulk coolant'
-                        ? 'twin-temperature'
-                        : undefined
-                  }
-                >
-                  {value}
-                </strong>
-                <small>{note}</small>
-              </div>
-            ))}
           </div>
           <div className="twin-clock" aria-label="Current simulation controls">
             <button
@@ -1416,9 +1435,9 @@ export default function TwinApp() {
               disabled={inspection.mode === 'history' || sim.busy || !state}
               onClick={() => sim.advance(10)}
             >
-              Step 10s
+              <StepForward size={16} aria-hidden="true" /> Step 10s
             </button>
-            <details className="twin-execution-details" data-ui-overlay><summary>Execution & replay</summary><div className="twin-actions">
+            <details className="twin-execution-details" data-ui-overlay><summary>Execution &amp; replay <ChevronDown size={14} aria-hidden="true" /></summary><div className="twin-actions">
             <button
               disabled={sim.busy || !state}
               onClick={() => {
@@ -1492,6 +1511,49 @@ export default function TwinApp() {
               {sim.busy ? 'Solving…' : sim.running ? 'Running' : 'Paused'} ·
               fixed {state?.integrationStepS ?? 1}s steps
             </span>
+          </div>
+          {inspection.mode === 'history'
+            ? <div className="twin-metric-context">Campus metrics · displayed historical boundary · {displayState ? `${displayState.timeS} s` : 'unavailable'} · {sourceOrigin}</div>
+            : inspectionContext}
+          <div className="twin-metrics">
+            {[
+              [
+                'Provisioned',
+                `${num(design.provisionedAccelerators, 0)}`,
+                `${design.nodeCount} whole servers`,
+              ],
+              [
+                'Facility draw',
+                summary ? `${num(summary.facilityW / 1e6, 2)} MW` : 'Unknown',
+                'IT + cooling + conversion',
+              ],
+              [
+                'Workload available',
+                num(summary?.availableAccelerators ?? NaN, 0),
+                `${num(summary?.energizedAccelerators ?? NaN, 0)} energized`,
+              ],
+              [
+                'Bulk coolant',
+                summary ? `${num(summary.maxCoolantK - 273.15, 2)} °C` : '—',
+                'Maximum modeled module',
+              ],
+            ].map(([label, value, note]) => (
+              <div key={label}>
+                <span>{label}</span>
+                <strong
+                  data-testid={
+                    label === 'Facility draw'
+                      ? 'twin-power'
+                      : label === 'Bulk coolant'
+                        ? 'twin-temperature'
+                        : undefined
+                  }
+                >
+                  {value}
+                </strong>
+                <small>{note}</small>
+              </div>
+            ))}
           </div>
           {sim.progress && sim.busy && (
             <output>
@@ -1609,17 +1671,20 @@ export default function TwinApp() {
 
         <aside className="twin-dock" aria-label={panelTitle} hidden={!panelOpen || presentationFocus}>
           <div className="twin-dock-header" data-layout-control>
-            <strong>{panelTitle}<small className="twin-dock-selection">{asset?.name ?? selectedId}</small></strong>
-            <button className="twin-panel-expand" type="button" aria-expanded={panelExpanded} aria-controls="twin-dock-body" onClick={() => setPanelExpanded(value => !value)}>{panelExpanded ? 'Collapse inspector' : 'Expand inspector'}</button>
-            <button className="twin-panel-close" type="button" aria-label="Close panel" onClick={() => setPanelOpen(false)}><X size={18} /></button>
+            <strong ref={dockHeading} tabIndex={-1}>{panelTitle}<small className="twin-dock-selection">{asset?.name ?? selectedId}</small></strong>
+            <button className="twin-panel-expand" type="button" aria-expanded={panelExpanded} aria-controls="twin-dock-body" onClick={() => setPanelExpanded(value => !value)}>
+              {panelExpanded ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronUp size={16} aria-hidden="true" />}
+              <span>{panelExpanded ? 'Collapse inspector' : 'Expand inspector'}</span>
+            </button>
+            <button className="twin-panel-close" type="button" aria-label="Close panel" onClick={closePanel}><X size={18} /></button>
           </div>
-          <div className="twin-dock-body" id="twin-dock-body">
+          <div ref={dockBody} className="twin-dock-body" id="twin-dock-body">
           <section className="twin-design" data-panel="design" id="panel-design" hidden={detail !== 'design'}>
           <p className="twin-edit-context">Physical design edits save the previous project, reset operation and pause the new run.</p>
           <div className="twin-eyebrow">
-            REFERENCE DESIGN / {String(config.generation).padStart(2, '0')}
+            Reference design
           </div>
-          <h1>NEPTUNE {romans[config.generation - 1]}</h1>
+          <h2>NEPTUNE {romans[config.generation - 1]}</h2>
           <p>{titles[config.generation - 1]}</p>
           <div className="twin-generations">
             {[1, 2, 3].map((g) => (
@@ -1854,16 +1919,97 @@ export default function TwinApp() {
           </section>
         <section className="twin-inspector" data-panel="inspection" id="panel-inspection" hidden={detail !== 'inspection'}>
           <div className="twin-inspector-identity">
-          <div className="twin-eyebrow">
-            {workspace === 'Operate'
-              ? 'OPERATE / SELECTED ASSET'
-              : 'EXACT ASSET INSPECTION'}
+            <h2>{asset?.name ?? 'Select an asset'}</h2>
+            <code className="twin-id">{selectedId}</code>
+            <p className="twin-installed-summary" data-testid="installed-spec">{installedSpec ? `${installedSpec.name} · ${installedSpec.id} · v${installedSpec.version}` : `${asset?.catalogId ?? 'Unknown'} · v${asset?.revision ?? 'unknown'}`} · assumed</p>
           </div>
-          <h2>{asset?.name ?? 'Select an asset'}</h2>
-          <code className="twin-id">{selectedId}</code>
-
-          <p className="twin-installed-summary" data-testid="installed-spec">{installedSpec ? `${installedSpec.name} · ${installedSpec.id} · v${installedSpec.version}` : `${asset?.catalogId ?? 'Unknown'} · v${asset?.revision ?? 'unknown'}`} · assumed</p>
+          <div className="twin-inspector-actions">
+            <button
+              className="danger"
+              disabled={sim.busy || !state || inspection.mode === 'history'}
+              onClick={() => command('trip')}
+            >
+              Trip selected asset
+            </button>
+            <button
+              disabled={sim.busy || !state || inspection.mode === 'history'}
+              onClick={() => command('restore')}
+            >
+              Restore selected asset
+            </button>
+            <button
+              onClick={() =>
+                select(`${selectedModule.id}/pump-duty`, 'cooling')
+              }
+            >
+              Inspect duty pump
+            </button>
           </div>
+          {workspace === 'Operate' && (
+            <>
+              <h3>Boundary commands</h3>
+              <div className="twin-actions twin-boundary-actions">
+                <button
+                  disabled={sim.busy || inspection.mode === 'history'}
+                  onClick={() => command('workload', 'shore/grid', 1)}
+                >
+                  Full load
+                </button>
+                <button
+                  disabled={sim.busy || inspection.mode === 'history'}
+                  onClick={() => command('seawater', 'shore/grid', 305.15)}
+                >
+                  Seawater 32°C
+                </button>
+                <button
+                  disabled={sim.busy || inspection.mode === 'history'}
+                  onClick={() => command('fouling', 'shore/grid', 0.00001)}
+                >
+                  Foul exchanger
+                </button>
+                <button
+                  disabled={sim.busy || inspection.mode === 'history'}
+                  onClick={() => command('trip', selectedModule.powerDomainId)}
+                >
+                  Lose feeder
+                </button>
+                <button
+                  disabled={sim.busy || inspection.mode === 'history'}
+                  onClick={() =>
+                    command('restore', selectedModule.powerDomainId)
+                  }
+                >
+                  Restore feeder
+                </button>
+                <button
+                  disabled={sim.busy || inspection.mode === 'history'}
+                  onClick={() => command('maintenance', selectedModule.id)}
+                >
+                  Isolate module
+                </button>
+                <button
+                  disabled={sim.busy || inspection.mode === 'history'}
+                  onClick={() => command('restore', selectedModule.id)}
+                >
+                  Return module
+                </button>
+                <button
+                  disabled={sim.busy || inspection.mode === 'history'}
+                  onClick={() =>
+                    command('trip', selectedModule.networkDomainId)
+                  }
+                >
+                  Lose cluster link
+                </button>
+                <button
+                  disabled={sim.busy || inspection.mode === 'history'}
+                  onClick={() => command('trip', 'shore/fiber')}
+                >
+                  Lose external link
+                </button>
+              </div>
+            </>
+          )}
           <AssetContext design={design} state={displayState} assetId={selectedId} onSelect={select} origin={sourceOrigin} />
           {selectedState && (
             <details open={asset?.type !== 'pump'}><summary>Module operating point · {selectedModule.id}</summary>
@@ -1986,91 +2132,8 @@ export default function TwinApp() {
               </p>
             </details>
           )}
-          <div className="twin-inspector-actions">
-            <button
-              className="danger"
-              disabled={sim.busy || !state || inspection.mode === 'history'}
-              onClick={() => command('trip')}
-            >
-              Trip selected asset
-            </button>
-            <button
-              disabled={sim.busy || !state || inspection.mode === 'history'}
-              onClick={() => command('restore')}
-            >
-              Restore selected asset
-            </button>
-            <button
-              onClick={() =>
-                select(`${selectedModule.id}/pump-duty`, 'cooling')
-              }
-            >
-              Inspect duty pump
-            </button>
-          </div>
           {workspace === 'Operate' && (
             <>
-              <h3>Recorded boundary commands</h3>
-              <div className="twin-actions">
-                <button
-                  disabled={sim.busy || inspection.mode === 'history'}
-                  onClick={() => command('workload', 'shore/grid', 1)}
-                >
-                  Full load
-                </button>
-                <button
-                  disabled={sim.busy || inspection.mode === 'history'}
-                  onClick={() => command('seawater', 'shore/grid', 305.15)}
-                >
-                  Seawater 32°C
-                </button>
-                <button
-                  disabled={sim.busy || inspection.mode === 'history'}
-                  onClick={() => command('fouling', 'shore/grid', 0.00001)}
-                >
-                  Foul exchanger
-                </button>
-                <button
-                  disabled={sim.busy || inspection.mode === 'history'}
-                  onClick={() => command('trip', selectedModule.powerDomainId)}
-                >
-                  Lose feeder
-                </button>
-                <button
-                  disabled={sim.busy || inspection.mode === 'history'}
-                  onClick={() =>
-                    command('restore', selectedModule.powerDomainId)
-                  }
-                >
-                  Restore feeder
-                </button>
-                <button
-                  disabled={sim.busy || inspection.mode === 'history'}
-                  onClick={() => command('maintenance', selectedModule.id)}
-                >
-                  Isolate module
-                </button>
-                <button
-                  disabled={sim.busy || inspection.mode === 'history'}
-                  onClick={() => command('restore', selectedModule.id)}
-                >
-                  Return module
-                </button>
-                <button
-                  disabled={sim.busy || inspection.mode === 'history'}
-                  onClick={() =>
-                    command('trip', selectedModule.networkDomainId)
-                  }
-                >
-                  Lose cluster link
-                </button>
-                <button
-                  disabled={sim.busy || inspection.mode === 'history'}
-                  onClick={() => command('trip', 'shore/fiber')}
-                >
-                  Lose external link
-                </button>
-              </div>
               <button
                 className="twin-demo"
                 disabled={sim.busy || !state}

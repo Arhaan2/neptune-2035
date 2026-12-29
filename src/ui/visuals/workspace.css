@@ -1,0 +1,390 @@
+/* NEPTUNE workspace. The same navigation, canvas and inspector remain mounted
+   in all layouts, including the compact phone sheet and presentation mode. */
+.twin-app {
+  --rail: 80px;
+  --inspector: clamp(340px, 26vw, 400px);
+  --gutter: 20px;
+  --top-offset: 38px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  accent-color: var(--mint);
+  scrollbar-color: var(--blue-hour-border-strong) transparent;
+}
+.twin-app :is(input, select, button, summary) { touch-action: manipulation; }
+.twin-app button:not(:disabled):active, .twin-app summary:active { background-color: var(--blue-hour-panel-hover); }
+.twin-app button.primary:active { background-color: #a7eee3; }
+.twin-app :is(button, summary, select, input, textarea):focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: -2px;
+}
+.twin-app :is(input, select, textarea) { font-variant-numeric: tabular-nums; }
+.twin-app :is(button, summary) svg { flex-shrink: 0; }
+.twin-app .twin-header {
+  position: relative;
+  min-height: 64px;
+  padding: 0 24px;
+  gap: 4px 32px;
+  justify-content: start;
+}
+.twin-app .twin-wordmark { margin: 0; line-height: 1; }
+.twin-wordmark .twin-brand { gap: 11px; font-size: 1.125rem; letter-spacing: .15em; min-height: 44px; }
+.twin-app .twin-header nav { align-self: stretch; background: none; gap: 12px; height: auto; padding: 0; border: 0; }
+.twin-header nav button, .twin-panel-nav > button, .twin-panel-nav .twin-workspace-help > summary {
+  position: relative; background: none; color: var(--muted); border: none; border-radius: 0;
+  font-weight: 500; text-align: center;
+}
+.twin-app .twin-header nav button { min-height: 44px; padding: 0 10px; gap: 8px; font-size: .9375rem; }
+.twin-app .twin-header nav .active,
+.twin-app .twin-panel-nav > button[aria-pressed='true'],
+.twin-app .twin-scene-toolbar button[aria-pressed='true'] {
+  background: transparent; color: var(--ink);
+}
+.twin-header nav button.active::after,
+.twin-panel-nav > button[aria-pressed='true']::after,
+.twin-scene-toolbar button[aria-pressed='true']::after {
+  content: ''; position: absolute; inset: auto 9px -1px; height: 2px; background: var(--mint);
+}
+.twin-header nav .active svg, .twin-panel-nav button[aria-pressed='true'] svg,
+.twin-scene-toolbar [aria-pressed='true'] svg { color: var(--mint); }
+.twin-header .twin-header-status {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 8px;
+  font-size: .8125rem; white-space: nowrap;
+}
+.twin-header-status::before, .twin-scene-state::before, .asset-context-status .twin-tag::before {
+  content: ''; display: inline-block; width: 7px; height: 7px; background: currentColor; border-radius: 50%;
+}
+.twin-header-status[data-state='running']::before { background: var(--mint); }
+.twin-header-status[data-state='busy']::before { background: var(--blue-hour-warning); }
+.twin-header-status[data-state='error']::before { background: var(--blue-hour-failure); }
+.twin-header .twin-header-end { margin: 0; gap: 8px; align-items: center; }
+.twin-app .twin-project-menu > summary, .twin-app .twin-focus-toggle,
+.twin-app .twin-execution-details > summary {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px;
+  color: var(--ink); font-size: .8125rem; font-weight: 500;
+  border: 1px solid var(--line); background: var(--blue-hour-panel); border-radius: var(--blue-hour-radius);
+}
+.twin-app .twin-project-menu > summary { background: none; border-color: transparent; }
+.twin-app details[data-ui-overlay] > summary { list-style: none; }
+.twin-app details[data-ui-overlay] > summary::-webkit-details-marker { display: none; }
+.twin-app .twin-project-menu[open] > summary > svg:last-child, .twin-execution-details[open] > summary svg { transform: rotate(180deg); }
+.twin-app .twin-project-content { z-index: 90; max-height: min(70svh, 500px); padding: 20px; }
+.twin-app .twin-project-content :is(select, input) { max-width: 100%; }
+.twin-app .twin-mode { padding: 6px 24px; gap: 6px; line-height: 1.5; font-size: .75rem; }
+.twin-mode > span { overflow-wrap: anywhere; }
+.twin-mode i { background: var(--muted); vertical-align: .12em; }
+
+/* Size the scene against the viewport. Let the inspector absorb the native
+   scrollbar so showing or hiding it doesn't change the camera framing. */
+.twin-app .twin-layout {
+  grid-template-columns: var(--rail) calc(100vw - var(--rail) - var(--inspector)) minmax(0, 1fr);
+}
+.twin-app[data-panel-open='false'] .twin-layout { grid-template-columns: var(--rail) minmax(0, 1fr); }
+.twin-app[data-presentation-focus='true'] .twin-layout { grid-template-columns: minmax(0, 1fr); }
+.twin-app .twin-center { grid-column: 2; }
+.twin-app[data-presentation-focus='true'] .twin-center { grid-column: 1; }
+.twin-app .twin-dock { grid-column: 3; }
+.twin-panel-nav {
+  position: sticky; top: var(--top-offset); z-index: 12; grid-column: 1; grid-row: 1;
+  display: flex; flex-flow: column nowrap; gap: 3px; padding: 12px 0;
+  border: 0; color: var(--muted);
+}
+.twin-panel-nav > button, .twin-panel-nav .twin-workspace-help > summary {
+  display: flex; flex-flow: column; align-items: center; justify-content: center;
+  gap: 5px; width: 100%; padding: 8px 4px; min-height: 64px;
+  font-size: .75rem; line-height: 1.2; overflow-wrap: anywhere;
+}
+.twin-panel-nav > button[aria-pressed='true']::after { inset: 9px -1px 9px auto; height: auto; width: 2px; }
+.twin-app .twin-panel-nav > button[aria-pressed='true'] { background: var(--blue-hour-panel-raised); }
+.twin-app .visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.twin-workspace-help .help-label::first-letter { text-transform: uppercase; }
+.twin-panel-nav .twin-workspace-help { margin: 9px 0 0; width: 100%; border-top: 1px solid var(--line); }
+.twin-panel-nav .twin-workspace-help > .operator-guide {
+  left: calc(100% + 8px); right: auto; top: auto; bottom: 0; width: min(354px, calc(100vw - 40px));
+  max-height: min(70svh, 380px); padding: 20px;
+}
+.twin-panel-nav .twin-workspace-help:not([open]) > .operator-guide { display: none; }
+.twin-workspace-help .operator-guide h2 { color: var(--ink); }
+.twin-workspace-help .operator-guide > div:first-child { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.twin-workspace-help .operator-guide .twin-actions { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 16px; gap: 6px; }
+.twin-app .twin-workspace-help .operator-guide :is(button, p) { font-size: .8125rem; line-height: 1.5; }
+.twin-app .twin-workspace-help .operator-guide button { min-height: 44px; padding-inline: 10px; }
+.twin-workspace-help .operator-guide .twin-eyebrow { font-size: .8125rem; letter-spacing: normal; }
+.twin-app .twin-dock-header { min-height: 60px; padding: 8px var(--gutter); }
+.twin-dock-header > strong:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+.twin-dock-header > strong { font-size: 1rem; font-weight: 550; }
+.twin-app .twin-panel-close { background: none; border-color: transparent; padding: 6px; color: var(--muted); }
+@media (min-width: 901px) and (min-height: 601px) {
+  .twin-dock { top: var(--top-offset); max-height: calc(100svh - var(--top-offset)); }
+  .twin-app .twin-center { border-left: 1px solid var(--line); }
+  .twin-dock-body { scrollbar-gutter: stable; }
+}
+
+/* The camera viewport owns the space left after the live readouts and tools.
+   Camera-specific and walkthrough rules keep their own sizing. */
+.twin-app[data-walkthrough-active='false'][data-presentation-focus='false'] .twin-scene-shell:not(:has(.twin-fallback)) {
+  height: auto;
+  min-height: clamp(510px, calc(100svh - 304px), var(--scene-limit, 940px));
+  grid-template-rows: auto minmax(max(250px, 12rem), 1fr) auto;
+}
+@media (min-width: 1200px) {
+  /* Keep the metrics and checkpoint visible on taller desktops. */
+  .twin-app { --scene-limit: clamp(600px, 40vw, 940px); }
+  /* Loading and exploded-view notes should not resize the cooling viewport. */
+  .twin-app[data-walkthrough-active='false'] .twin-scene[data-detail-view='true'] .twin-scene-information {
+    min-height: 96px;
+    align-content: center;
+  }
+}
+/* Do not let the previous WebGL buffer size set the next grid row height. */
+.twin-app[data-walkthrough-active='false'] .twin-scene-shell .twin-canvas-viewport {
+  contain: size;
+}
+.twin-app[data-walkthrough-active='false'] .twin-scene-shell[data-detail-view='true'] > .twin-scene {
+  min-height: min-content;
+}
+.twin-app[data-walkthrough-active='false'] .twin-scene[data-detail-view='true'] .twin-canvas-viewport {
+  min-height: 240px;
+}
+.twin-app .twin-scene-shell > .twin-scene-caption {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  gap: 6px 16px; padding: 9px var(--gutter); min-height: 61px;
+  text-align: left; background: var(--blue-hour-inset);
+}
+.twin-view-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; min-width: 0; }
+.twin-app .twin-scene-caption .twin-view-title strong {
+  margin: 0; font-size: 1.125rem; line-height: 1.4; font-weight: 560; letter-spacing: -.024em;
+}
+.twin-view-title span { font-size: .8125rem; letter-spacing: 0; }
+.twin-app .twin-scene-selected { align-items: center; margin: 0; gap: 3px 14px; min-width: 0; }
+.twin-scene-selected code { color: var(--muted); }
+.twin-app .twin-scene-selected .twin-scene-state { display: inline-flex; align-items: center; gap: 7px; }
+.twin-app .twin-scene-state.running, .twin-app .asset-context-status .twin-tag.running { color: var(--blue-hour-technical); }
+.twin-app .twin-scene-shell > .twin-scene-toolbar {
+  gap: 2px; justify-content: space-between; padding: 5px 10px; background: var(--blue-hour-panel);
+}
+.twin-app .twin-scene-toolbar button {
+  position: relative; min-width: 0; padding: 5px 10px; font-size: .8125rem;
+  color: var(--muted); gap: 7px; white-space: normal;
+}
+.twin-scene-toolbar button[aria-pressed='true']::after { bottom: -6px; }
+.twin-scene-shell .twin-scene .twin-scale-caption, .twin-scene-shell .twin-scene .twin-route-legend {
+  font: 400 .75rem/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  letter-spacing: normal;
+}
+.twin-app .twin-scene[data-detail-view='false']:not([data-inside='true']) .twin-route-legend {
+  left: 16px; bottom: 16px; padding: 0 12px; max-width: calc(100% - 32px);
+}
+.twin-scene-shell .twin-scene:not([data-detail-view='true']) :is(.twin-scale-caption, .twin-route-legend) {
+  background: var(--blue-hour-overlay); border: 1px solid #ffffff26;
+}
+.twin-scene-shell .twin-scene:not([data-detail-view='true']) .twin-scale-caption { max-width: min(380px, 65%); }
+.twin-app .twin-scene .twin-route-legend summary { color: var(--ink); }
+.twin-app .twin-scene .twin-route-legend[open] { padding-bottom: 10px; }
+.twin-app .twin-scene .twin-route-legend summary::marker { color: var(--muted); }
+.twin-app .inspection-context[data-mode='current'] {
+  justify-content: space-between; padding: 4px var(--gutter); gap: 4px;
+  background: var(--blue-hour-inset); color: var(--muted);
+}
+.twin-app .inspection-context[data-mode='current'] strong { color: var(--ink); font-weight: 500; }
+.twin-app .inspection-provenance summary { padding: 0; min-height: 32px; }
+.twin-app .twin-metrics { padding-block: 13px; border-top: 0; }
+.twin-app .twin-metrics > div { padding-inline: var(--gutter); }
+.twin-app .twin-metrics strong { font-size: clamp(1.25rem, 1.85vw, 1.75rem); color: var(--ink); font-weight: 500; line-height: 1.35; }
+.twin-app .twin-metrics small { display: block; line-height: 1.5; }
+.twin-app .twin-clock { padding: 9px var(--gutter); gap: 10px; }
+.twin-app .twin-clock .primary { padding-inline: 18px; }
+.twin-app .twin-clock > strong { font-family: inherit; font-size: 1.0625rem; }
+.twin-app .twin-clock > span:first-of-type { margin-left: 6px; }
+.twin-app .twin-clock > label { color: var(--muted); display: flex; align-items: center; }
+.twin-app .twin-clock > .twin-execution-details { max-width: 100%; }
+.twin-center > output { display: block; padding: 10px var(--gutter); color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+
+/* Inspector, asset tree and engineering forms */
+.twin-dock .twin-inspector-identity { margin-bottom: 14px; }
+.twin-dock .twin-inspector-identity h2 { font-size: 1.375rem; margin: 0 0 3px; }
+.twin-inspector-identity h2::first-letter, .twin-dock-selection::first-letter { text-transform: uppercase; }
+.twin-app .twin-inspector-identity .twin-id {
+  display: block; padding: 0; color: var(--muted); font-size: .75rem;
+}
+.twin-dock .twin-inspector-identity .twin-installed-summary { color: var(--muted); margin: 6px 0 0; line-height: 1.45; }
+.twin-app .twin-dock .asset-context p { font-size: .8125rem; line-height: 1.5; }
+.twin-app .twin-dock .asset-context-status { font-size: .8125rem; }
+.asset-context-status .twin-tag {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 2px 8px;
+  font-size: .75rem; border-width: 0;
+}
+.asset-context-status .twin-tag.running { background: var(--blue-hour-selected); }
+.twin-dock .twin-inspector-actions, .twin-dock .twin-boundary-actions {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px;
+}
+.twin-dock .twin-inspector-actions button, .twin-dock .twin-boundary-actions button {
+  font-size: .8125rem; padding: 6px 4px; line-height: 1.3; overflow-wrap: anywhere;
+}
+.twin-inspector-actions button:last-child { grid-column: 1 / -1; }
+.twin-app .twin-dock .asset-context .asset-location { margin: 0 0 14px; }
+.twin-dock .asset-location .twin-text-button { padding-block: 4px; justify-content: start; }
+.twin-dock .asset-context .twin-properties:not(.asset-location), .twin-dock .twin-readings {
+  border-radius: var(--blue-hour-radius); border: 0; background: var(--blue-hour-inset); padding: 0 14px;
+}
+.twin-app .twin-dock .asset-context .twin-properties:not(.asset-location) dt,
+.twin-app .twin-dock .twin-readings dt { padding: 10px 0 0; margin: 0; }
+.twin-app .twin-dock .asset-context .twin-properties:not(.asset-location) dd,
+.twin-app .twin-dock .twin-readings dd { margin: 2px 0 0; padding-bottom: 10px; font-weight: 500; }
+.twin-dock .twin-properties dd + dt { border-top: 1px solid var(--line); }
+.twin-dock .twin-inspector details { margin: 0; }
+.twin-dock details > summary { cursor: pointer; padding-block: 11px; font-size: .875rem; font-weight: 500; color: var(--ink); }
+.twin-dock details > summary::marker { color: var(--muted); }
+.twin-dock details[open] > summary { color: var(--mint); }
+.twin-app .twin-dock :is(.twin-tree, .twin-inspector, .twin-design, [data-panel='data'], [data-panel='evidence']) { padding: 18px var(--gutter); }
+.twin-app .twin-dock .twin-tree :is([role='treeitem'], .twin-text-button) { min-height: 44px; }
+.twin-app .twin-design .twin-eyebrow { font-size: .8125rem; letter-spacing: normal; color: var(--muted); }
+.twin-dock .twin-generations { gap: 6px; }
+.twin-dock .twin-generations button.active { color: var(--ink); background: var(--blue-hour-selected); border-color: var(--mint); }
+.twin-app .twin-dock :is(select, input, textarea) { max-width: 100%; }
+.twin-dock .twin-data-grid, .twin-dock .twin-constraints { gap: 16px; }
+.twin-dock .twin-data-grid > *, .twin-dock .twin-constraints > * { min-width: 0; }
+.twin-dock :is(.twin-data, .twin-evidence) { background: transparent; padding-top: 16px; }
+.twin-dock :is(.twin-data, .twin-evidence) > h2 { font-size: 1.125rem; }
+.twin-dock :is(.twin-data, .twin-evidence) > p { font-size: .8125rem; line-height: 1.55; }
+.twin-dock :is(.twin-data, .twin-evidence) :is(.twin-card, .twin-constraint) {
+  padding: 14px; border-color: var(--line); background: var(--blue-hour-inset);
+}
+.twin-app .twin-tree form button { min-width: 54px; font-size: .8125rem; }
+.twin-app .twin-data table :is(td, th):nth-child(2),
+.twin-app .twin-evidence table :is(td, th):not(:first-child),
+.twin-app .twin-inspector table :is(td, th):last-child,
+.twin-app .asset-history :is(td, th) { text-align: right; font-variant-numeric: tabular-nums; }
+.twin-app .twin-connections span, .twin-app .operator-history-strip .twin-eyebrow,
+.twin-app .twin-log button { font-size: .75rem; text-transform: none; letter-spacing: normal; }
+.twin-scene-toolbar .compact-label { display: none; }
+.twin-app .twin-footer { background: var(--blue-hour-background); }
+@media (hover: hover) {
+  .twin-app :is(.twin-header nav, .twin-panel-nav, .twin-scene-toolbar) button:not(:disabled):hover,
+  .twin-app .twin-workspace-help > summary:hover, .twin-project-menu > summary:hover {
+    background: var(--blue-hour-panel-raised); color: var(--ink);
+  }
+  .twin-dock summary:hover { color: var(--mint); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .twin-app :is(.twin-project-menu, .twin-workspace-help)[open] > :not(summary) {
+    animation: show-tools 150ms ease-out;
+  }
+  @keyframes show-tools { from { opacity: 0; transform: translateY(-3px); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .twin-app :is(button, summary, select) { transition: none; }
+}
+@media (prefers-contrast: more) {
+  .twin-app { --blue-hour-border: #687685; --blue-hour-secondary: #dae3ea; --blue-hour-border-strong: #adbcc5; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .twin-app { --blue-hour-overlay: var(--blue-hour-background); }
+}
+
+@media (max-width: 1199px) {
+  .twin-app { --rail: 72px; --gutter: 16px; }
+  .twin-header .twin-header-status { display: none; }
+  .twin-app .twin-header-end { margin-left: auto; }
+  .twin-app .twin-header { gap: 4px 16px; padding-inline: 16px; }
+  .twin-app .twin-header nav { gap: 2px; }
+  .twin-app .twin-scene-shell > .twin-scene-toolbar { justify-content: flex-start; padding: 5px 8px; }
+  .twin-app .twin-scene-toolbar button { padding-inline: 8px; }
+  .twin-app .twin-metrics > div { padding-inline: 16px; }
+  .twin-app .twin-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 0; }
+  .twin-app .twin-metrics > div:nth-child(even) { border-right: 0; }
+  .twin-app .twin-scene-selected { flex-basis: 100%; }
+}
+@media (min-width: 901px) and (max-width: 1050px) {
+  .twin-app .twin-header nav button { padding-inline: 6px; font-size: .875rem; }
+  .twin-header .twin-focus-toggle span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-width: 900px) {
+  .twin-app .twin-header { min-height: 56px; padding-block: 0; }
+  .twin-app .twin-header-end { flex: none; gap: 4px; }
+  .twin-header-end .twin-focus-toggle span, .twin-project-menu > summary span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .twin-app .twin-header-end :is(button, summary) { min-width: 44px; justify-content: center; padding: 4px; }
+  .twin-project-menu > summary > svg:last-child { display: none; }
+  .twin-app .twin-project-menu { position: static; }
+  .twin-app .twin-project-content { left: auto; right: 16px; top: 52px; width: min(370px, calc(100vw - 32px)); }
+  .twin-app .twin-mode { padding-inline: 16px; letter-spacing: normal; }
+  .twin-app .twin-mode > span:last-child { display: none; }
+  .twin-app .twin-panel-nav {
+    position: relative; z-index: 8; top: auto; order: 0; width: 100%;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(3.125rem, 1fr)); align-items: stretch;
+    border-bottom: 1px solid var(--line); gap: 0; padding: 0 8px;
+  }
+  .twin-panel-nav .twin-workspace-help { position: static; margin: 0; border: 0; }
+  .twin-panel-nav > button, .twin-panel-nav .twin-workspace-help > summary {
+    gap: 4px; font-size: .75rem; line-height: 1.25; padding: 6px 1px; min-height: 56px; height: 100%;
+  }
+  .twin-panel-nav > button[aria-pressed='true']::after { inset: auto 8px -1px; height: 2px; width: auto; }
+  .twin-panel-nav .twin-workspace-help > .operator-guide {
+    position: absolute; inset: calc(100% + 4px) 16px auto auto; max-height: min(54svh, 380px); width: min(370px, calc(100% - 32px));
+  }
+  .twin-app .twin-dock-header { padding: 8px 16px; border-radius: 12px 12px 0 0; }
+  .twin-dock-header .twin-panel-expand { gap: 4px; padding-inline: 8px; font-size: .8125rem; line-height: 1.3; }
+  .twin-app .twin-dock { container: inspector / inline-size; border-radius: 12px 12px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  .twin-dock-header strong { overflow-wrap: anywhere; }
+  .twin-app .twin-dock-body :is(input, textarea, select) { font-size: 1rem; }
+  .twin-app .twin-clock { gap: 8px; }
+  .twin-app .twin-footer { padding-inline: 16px; }
+  .twin-app[data-panel-open='true'] .twin-center :focus-visible { scroll-margin-block: 8px; }
+}
+/* At enlarged text sizes, keep the selected asset readable beside the sheet controls. */
+@container inspector (width < 19rem) {
+  .twin-dock-header .twin-panel-expand span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+}
+@media (max-width: 700px) {
+  .twin-app .twin-header { gap: 0 10px; padding-block: 4px 0; }
+  .twin-app .twin-header nav { order: 3; width: 100%; }
+  .twin-app .twin-header nav button { padding-inline: 4px; font-size: .875rem; flex: 1 1 auto; }
+  .twin-app .twin-wordmark { max-width: 100%; }
+  .twin-wordmark .twin-brand { font-size: 1rem; letter-spacing: .12em; gap: 8px; }
+  .twin-app .twin-brand svg { width: 27px; height: 27px; }
+  .twin-app .twin-mode { font-size: .75rem; line-height: 1.4; text-wrap: balance; }
+  .twin-app .twin-scene-caption .twin-view-title strong { font-size: 1rem; }
+  .twin-app .twin-scene-selected { gap: 1px 8px; }
+  .twin-app .twin-scene-selected code { font-size: .6875rem; }
+  .twin-app .twin-view-title { gap: 4px 10px; }
+  .twin-app .twin-scene-shell > .twin-scene-caption { padding: 8px 16px; gap: 3px; }
+  .twin-app .twin-scene-shell > .twin-scene-toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(44px, 2.75rem), 1fr)); gap: 0; padding: 4px 6px; }
+  .twin-scene-toolbar .wide-label { display: none; }
+  .twin-scene-toolbar .compact-label { display: inline; }
+  .twin-app .twin-scene-toolbar button { font-size: .6875rem; line-height: 1.2; min-height: 50px; flex-direction: column; padding: 5px 0; border: 0; gap: 4px; overflow-wrap: anywhere; }
+  .twin-scene-toolbar button[aria-pressed='true']::after { bottom: 0; }
+  .twin-app[data-walkthrough-active='false'][data-presentation-focus='false'] .twin-scene-shell[data-detail-view='false']:not(:has(.twin-fallback)) { min-height: clamp(385px, 54svh, 550px); }
+  .twin-app[data-walkthrough-active='false'][data-presentation-focus='false'] .twin-scene-shell[data-detail-view='true']:not(:has(.twin-fallback)) {
+    min-height: clamp(440px, 54svh, 550px);
+    grid-template-rows: auto minmax(min-content, 1fr) auto;
+  }
+  .twin-app .twin-scene:not([data-detail-view='true']) .twin-scale-caption { max-width: calc(100% - 32px); inset: 12px 16px auto auto; }
+  .twin-scene-shell .twin-scene .twin-scale-caption, .twin-scene-shell .twin-scene .twin-route-legend { font-size: .6875rem; }
+  .twin-app .twin-metrics > div { padding-inline: 16px; }
+  .twin-app .twin-metrics small { font-size: .75rem; }
+  .twin-app .twin-clock { justify-content: space-between; }
+  .twin-app .twin-clock > span:first-of-type { display: none; }
+  .twin-app .twin-clock > button { font-size: .8125rem; padding-inline: 6px; }
+  .twin-app .twin-clock select { padding-inline: 6px; }
+  .twin-app .twin-clock > span:last-child { text-align: right; }
+  .twin-app .twin-clock .twin-execution-details > summary { padding: 6px 8px; }
+  .twin-app .twin-clock .primary { padding-inline: 10px; }
+  .twin-app .twin-clock > label { font-size: .8125rem; }
+  .twin-app .twin-clock select { min-height: 44px; }
+  .twin-app .twin-clock > span:last-child { flex: 1 1 auto; }
+  .twin-dock .twin-number { grid-template-columns: minmax(0, 1fr); }
+  .twin-app .twin-dock .twin-number > span { min-width: 0; }
+  .twin-app :where(button, label, output, summary, h2, h3, strong, p) { overflow-wrap: anywhere; }
+}
+@media (max-width: 370px) {
+  .twin-app .twin-header nav button { font-size: .8125rem; gap: 4px; }
+  .twin-app .twin-scene-toolbar button { letter-spacing: -.02em; }
+  .twin-app .twin-clock { gap: 6px; padding-inline: 12px; }
+  .twin-app .twin-clock > button svg { display: none; }
+  .twin-app .twin-panel-nav > button, .twin-panel-nav .twin-workspace-help > summary { font-size: .6875rem; }
+}

@@ -1445,11 +1445,14 @@
   border-bottom: 1px solid var(--line);
   background: var(--blue-hour-panel-raised);
   overflow-wrap: anywhere;
+  /* Keep wrapped history rows on whole pixels at the default 12px size.
+     Firefox reports fractional pointer coordinates but rounds native clicks. */
+  line-height: 1.5;
 }
 .inspection-context p {
-  font-size: 12px;
+  font-size: 0.75rem;
   margin: 4px 0 0;
-  line-height: 1.45;
+  line-height: inherit;
 }
 .inspection-context > strong {
   font-size: 12px;
