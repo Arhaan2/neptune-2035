@@ -125,8 +125,17 @@
    Camera-specific and walkthrough rules keep their own sizing. */
 .twin-app[data-walkthrough-active='false'][data-presentation-focus='false'] .twin-scene-shell:not(:has(.twin-fallback)) {
   height: auto;
-  min-height: clamp(510px, calc(100svh - 304px), 940px);
+  min-height: clamp(510px, calc(100svh - 304px), var(--scene-limit, 940px));
   grid-template-rows: auto minmax(max(250px, 12rem), 1fr) auto;
+}
+@media (min-width: 1200px) {
+  /* Keep the metrics and checkpoint visible on taller desktops. */
+  .twin-app { --scene-limit: clamp(600px, 40vw, 940px); }
+  /* Loading and exploded-view notes should not resize the cooling viewport. */
+  .twin-app[data-walkthrough-active='false'] .twin-scene[data-detail-view='true'] .twin-scene-information {
+    min-height: 96px;
+    align-content: center;
+  }
 }
 /* Do not let the previous WebGL buffer size set the next grid row height. */
 .twin-app[data-walkthrough-active='false'] .twin-scene-shell .twin-canvas-viewport {

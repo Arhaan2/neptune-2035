@@ -18,13 +18,18 @@ const skyRadiance = /* glsl */ `
   uniform vec3 horizon;
   uniform vec3 lowSky;
   const vec3 twilight = vec3(-0.88, 0.035, -0.47);
-  vec3 duskRadiance(vec3 direction) {
+  float horizonGlow(vec3 direction) {
+    float d = max(dot(direction, twilight), 0.0);
+    float d2 = d * d;
+    float d4 = d2 * d2;
+    return d4 * d4 * d4;
+  }
+  vec3 duskRadiance(vec3 direction, float glow) {
     float height = max(direction.y, 0.0);
     float haze = exp(-height * 5.5);
     vec3 sky = mix(zenith, horizon, haze);
     sky = mix(lowSky, sky, smoothstep(-0.16, 0.02, direction.y));
     // The same horizon light appears in the sky, on the water and in metal.
-    float glow = pow(max(dot(direction, twilight), 0.0), 12.0);
     sky += vec3(0.41, 0.27, 0.19) * glow * haze * haze;
     return sky;
   }
@@ -35,6 +40,10 @@ const skyVertex = /* glsl */ `
   void main() {
     vDirection = position;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    // The ocean extends beyond the sky mesh. Only shade uncovered depth.
+    #ifndef REFLECTION_FILL
+      gl_Position.z = gl_Position.w;
+    #endif
   }
 `;
 
@@ -43,30 +52,33 @@ function makeSkyMaterial(reflectionFill = false) {
     name: reflectionFill ? 'BlueHourReflectionEnvironment' : 'BlueHourSky',
     side: BackSide,
     depthWrite: false,
+    defines: reflectionFill ? { REFLECTION_FILL: 1 } : {},
     uniforms: {
       zenith: { value: new Color(BLUE_HOUR.skyZenith) },
       horizon: { value: new Color(BLUE_HOUR.skyHorizon) },
       lowSky: { value: new Color(BLUE_HOUR.skyLow) },
-      reflectionFill: { value: reflectionFill ? 1 : 0 },
     },
     vertexShader: skyVertex,
     fragmentShader: /* glsl */ `
       varying vec3 vDirection;
-      uniform float reflectionFill;
       ${skyRadiance}
       void main() {
         vec3 direction = normalize(vDirection);
-        vec3 radiance = duskRadiance(direction);
+        vec3 radiance = duskRadiance(direction, horizonGlow(direction));
         // Shallow layers of marine haze, fixed to the horizon as the view turns.
-        float drift = 0.009 * sin(7.0 * direction.x + 4.0 * direction.z)
-                    + 0.003 * sin(21.0 * direction.z - 13.0 * direction.x);
-        float band = direction.y + drift;
-        radiance *= 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.022, abs(band - 0.065)))
-                        - 0.08 * (1.0 - smoothstep(0.0, 0.008, abs(band - 0.039)));
+        if (direction.y > 0.019 && direction.y < 0.099) {
+          float drift = 0.009 * sin(7.0 * direction.x + 4.0 * direction.z)
+                      + 0.003 * sin(21.0 * direction.z - 13.0 * direction.x);
+          float band = direction.y + drift;
+          radiance *= 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.022, abs(band - 0.065)))
+                          - 0.08 * (1.0 - smoothstep(0.0, 0.008, abs(band - 0.039)));
+        }
         // Wide, soft studio-like sky fill gives brushed metal a readable highlight.
         // This is prepared once in the local reflection map, never rendered per asset.
-        float softbox = pow(max(dot(direction, normalize(vec3(-0.6, 0.75, 0.25))), 0.0), 10.0);
-        radiance += reflectionFill * (vec3(0.12, 0.16, 0.21) + vec3(1.3, 1.38, 1.45) * softbox);
+        #ifdef REFLECTION_FILL
+          float softbox = pow(max(dot(direction, normalize(vec3(-0.6, 0.75, 0.25))), 0.0), 10.0);
+          radiance += vec3(0.12, 0.16, 0.21) + vec3(1.3, 1.38, 1.45) * softbox;
+        #endif
         gl_FragColor = vec4(radiance, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -111,7 +123,7 @@ function DuskSky({ radius }: { radius: number }) {
   const material = useMemo(() => makeSkyMaterial(), []);
   useEffect(() => () => material.dispose(), [material]);
   return (
-    <mesh material={material} renderOrder={-100} name="blue-hour-sky">
+    <mesh material={material} renderOrder={2} name="blue-hour-sky">
       <sphereGeometry args={[Math.max(1800, radius * 15), 32, 16]} />
     </mesh>
   );
@@ -134,14 +146,16 @@ const oceanFragment = /* glsl */ `
   // Four lattice samples in parallel. Smoothly fade the slopes before the
   // sample spacing becomes subpixel, leaving the horizon and waterline stable.
   float ripples(vec2 p) {
+    vec2 width = fwidth(p);
+    float span = max(width.x, width.y);
+    if (span >= 1.25) return 0.0;
     vec2 cell = floor(p);
     vec2 t = smoothstep(vec2(0.0), vec2(1.0), fract(p));
     vec4 n = fract(dot(cell, vec2(0.1031, 0.1137)) + vec4(0.0, 0.1031, 0.1137, 0.2168));
     n *= n + 33.33;
     n = fract(n * (n + n)) - 0.5;
     vec2 row = mix(n.xz, n.yw, t.x);
-    vec2 width = fwidth(p);
-    return mix(row.x, row.y, t.y) * (1.0 - smoothstep(0.28, 1.25, max(width.x, width.y)));
+    return mix(row.x, row.y, t.y) * (1.0 - smoothstep(0.28, 1.25, span));
   }
   void main() {
     vec2 wind = mat2(0.96, 0.28, -0.28, 0.96) * vWorldPosition.xz;
@@ -151,10 +165,12 @@ const oceanFragment = /* glsl */ `
     vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
     vec3 reflected = reflect(-viewDirection, normal);
     float fresnel = 0.028 + 0.85 * pow(1.0 - max(dot(viewDirection, normal), 0.0), 4.2);
-    vec3 reflection = duskRadiance(reflected);
+    float glow = horizonGlow(reflected);
+    vec3 reflection = duskRadiance(reflected, glow);
     vec3 color = mix(waterTint * vec3(1.0, 1.65, 1.55), reflection, fresnel);
     // Restrained broad sheen, with no hard mirror or synthetic reflected campus.
-    float sheen = pow(max(dot(reflected, twilight), 0.0), 72.0);
+    float squaredGlow = glow * glow;
+    float sheen = squaredGlow * squaredGlow * squaredGlow;
     color += vec3(0.17, 0.15, 0.13) * sheen;
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
@@ -190,6 +206,7 @@ function DuskOcean({ radius, quiet }: { radius: number; quiet: boolean }) {
     <mesh
       ref={ref}
       name="blue-hour-ocean"
+      renderOrder={1}
       rotation={[-Math.PI / 2, 0, 0]}
       position={[0, 0, 0]}
       material={material}
