@@ -1,3 +1,4 @@
+import { CampusComparison } from './CampusComparison';
 import { createResultWalkthrough } from '../twin/presentation/walkthrough';
 import { DecisionRunExplanation, DecisionTimeComparison, type InspectDecisionEvidence } from './DecisionExplanation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -28,6 +29,7 @@ function download(name: string, content: string, type = 'application/json') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 const fixtures: [DecisionFixture, string][] = [
+  ['campus', 'Campus · 5,128 accelerators'],
   ['transfer', 'A · Eligible feeder fault'], ['no-benefit-bus', 'B · Include receiving-bus failure'],
   ['no-benefit-source', 'B · Include common-source failure'], ['nominal', 'C · Nominal only'],
   ['sizing', 'D · Discrete workload sizing'], ['sensitivity', 'E · Paired sensitivity and thermal observation'],
@@ -51,9 +53,10 @@ export function DecisionPanel({hidden, activeDesign, state, busy, onLoad, onRun,
   const abort = useRef<AbortController | null>(null), epoch = useRef(0), edited = useRef(false);
   const invalidate = useCallback(() => { abort.current?.abort(); epoch.current++; }, []);
   const current = useMemo(() => {
-    try { validateDecisionCampaign(campaign); return {plan: planDecisionCampaign(campaign), error: ''}; }
+    try { return {plan: planDecisionCampaign(campaign), error: ''}; }
     catch (error) { return {plan: null, error: String(error)}; }
   }, [campaign]);
+  const campus = campaign.fixture === 'campus';
   const stale = Boolean(result && result.campaignIdentity !== current.plan?.campaignIdentity);
   // Workers retain failures as evidence instead of throwing. Keep those outcomes
   // visible outside Compare without treating completed infeasibility as an error.
@@ -169,12 +172,18 @@ export function DecisionPanel({hidden, activeDesign, state, busy, onLoad, onRun,
       <div className="experiment-fields">
         <label>Scenario preset<select aria-label="Decision fixture" aria-describedby="decision-reset-note" value={campaign.fixture} onChange={event => edit(createDecisionCampaign(event.target.value as DecisionFixture))}>{fixtures.map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select></label>
         <label>Objective<select aria-label="Decision objective" aria-describedby="decision-reset-note" value={campaign.objective.mode} onChange={event => edit(createDecisionCampaign(event.target.value === 'maximum-passing-workload' ? 'sizing' : 'transfer'))}><option value="minimum-included-cost">Lowest included cost for fixed workload</option><option value="maximum-passing-workload">Largest passing requested workload</option></select></label>
-        <label>Assumption cases<select aria-label="Decision assumption cases" value={campaign.sensitivities.length === 1 ? 'central' : 'paired'} onChange={event => edit({...campaign,sensitivities:structuredClone(event.target.value === 'central' ? PAIRED_SENSITIVITIES.slice(0,1) : PAIRED_SENSITIVITIES)})}><option value="central">Central estimate only</option><option value="paired">Central and eight paired OFAT cases</option></select></label>
+        {campus ? <label>Assumption cases<select aria-label="Decision assumption cases" disabled>
+          <option>Central and joint stress</option>
+        </select></label> : <label>Assumption cases<select aria-label="Decision assumption cases" value={campaign.sensitivities.length === 1 ? 'central' : 'paired'} onChange={event => edit({...campaign,sensitivities:structuredClone(event.target.value === 'central' ? PAIRED_SENSITIVITIES.slice(0,1) : PAIRED_SENSITIVITIES)})}><option value="central">Central estimate only</option><option value="paired">Central and eight paired OFAT cases</option></select></label>}
       </div>
       <p id="decision-reset-note">Changing the preset or objective resets campaign settings to their defaults.</p>
       <p className="decision-planned-scope">
         <strong>{campaign.candidates.length} candidates × {campaign.scenarios.length} {campaign.scenarios.length === 1 ? 'scenario' : 'scenarios'} × {campaign.sensitivities.length} assumption {campaign.sensitivities.length === 1 ? 'case' : 'cases'}</strong>
-        <span>{scenarioSummary(campaign.scenarios)}</span>
+        {campus ? <>
+          <span>Gen III · 5,128 accelerators · 5 modules · 80% utilization · 30 MW · no storage</span>
+          <span>Radial supply and feeder transfer share a cluster core. Each design runs four 60 s cases and a 600 s cold thermal observation.</span>
+          <span>Nominal, feeder loss at 5–15 s, core loss at 30–40 s, then both outages in sequence. Temperatures may still be changing at 600 s.</span>
+        </> : <span>{scenarioSummary(campaign.scenarios)}</span>}
       </p>
     </section>
     <section className="decision-run-controls" aria-label="Decision campaign controls and progress">
@@ -215,6 +224,9 @@ export function DecisionPanel({hidden, activeDesign, state, busy, onLoad, onRun,
         })}
         <p>{result.sensitivityConclusion}</p>{evidenceCampaign.scenarios.every(item => item.kind === 'nominal') && <p>Nominal-only coverage: this is not a fault-resilience recommendation.</p>}
       </div>
+      {evidenceCampaign.fixture === 'campus' && !running && <CampusComparison
+        key={result.campaignIdentity} campaign={evidenceCampaign} result={result}
+      />}
       <div className="decision-walkthrough">
         <div className="twin-actions"><button disabled={running || busy || !preparedWalkthrough} onClick={() => {try{onWalkthrough(evidenceCampaign,result);setProblem('');}catch(error){setProblem(String(error));}}}>Start result walkthrough</button></div>
         <p>{preparedWalkthrough ? <>Ready to load <strong>{preparedWalkthrough.designSummary.candidateLabel}</strong> · {preparedWalkthrough.designSummary.scenarioLabel} · run <code>{preparedWalkthrough.run.id}</code>. </> : 'Complete the declared campaign to prepare a walkthrough. '}Starting saves your project in Compare and loads the evaluated result. Choose chapters or Play presentation. Default saves exclude private observations and stream URLs. A design revision resets observation mappings.</p>
@@ -229,7 +241,7 @@ export function DecisionPanel({hidden, activeDesign, state, busy, onLoad, onRun,
       <p>Inspect a design without changing your active project.</p>
     </div>}
     </section>
-    {!result && <div className="twin-actions decision-candidates">{campaign.candidates.map(item => {
+    {!result && <div className="twin-actions decision-candidates" data-campus={campus}>{campaign.candidates.map(item => {
       const [name, ...description] = item.label.split(' · ');
       return <button key={item.id} aria-label={`Inspect candidate · ${item.label}`} aria-pressed={selected === item.id} onClick={() => inspect(item.id)}>
         <span>{name}{description.length > 0 && <small>{description.join(' · ')}</small>}</span>
@@ -259,9 +271,11 @@ export function DecisionPanel({hidden, activeDesign, state, busy, onLoad, onRun,
       <label>Continuous recovery dwell, s<input aria-label="Decision recovery dwell seconds" type="number" min="0" value={campaign.requirements.recoveryDwellS} onChange={event => req('recoveryDwellS', Number(event.target.value))}/></label>
       <label>Thermal-limit duration allowance, s<input aria-label="Decision thermal violation seconds" type="number" min="0" value={campaign.requirements.thermalViolationS} onChange={event => req('thermalViolationS', Number(event.target.value))}/></label>
     </div>
+    {campus && <p>Default fault limits allow one ten-second shared outage plus 24 unmet accelerator-seconds and 3 seconds of feeder interruption. Recovery must include the full dwell. These are study assumptions.</p>}
     <p>Included cost covers estimated equipment, installation and contingency in USD. Excluded costs remain unassessed.</p>
     <p>Nominal unmet demand must be zero. Requested useful accelerators, installed capacity and utilization are distinct. Recovery requires continuous dwell after interruption, measured against an absolute deadline.</p>
     </details>
+    {campus && <p>{campaign.sensitivityNote} The 120 s execution limit covers the full campaign.</p>}
     <details><summary>Inspect candidate menu, scenarios, sensitivities and execution plan</summary>
       <p>{current.plan ? `${current.plan.candidates} candidates × ${current.plan.scenarios} scenarios × ${current.plan.sensitivities} assumption cases; ${current.plan.totalRuns} planned runs, ${current.plan.sharedBaselines} baseline references shared. At most ${campaign.execution.concurrency} concurrent workers.` : 'No valid execution plan.'}</p>
       <p>{campaign.sensitivityNote}</p><p>Only the declared observation horizon is assessed. Thermal settling is not requested; the 12-second transfer fixture does not establish long-term thermal adequacy.</p>

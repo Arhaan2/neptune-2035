@@ -1,4 +1,4 @@
-import type { Design, SimulationState, Constraint } from '../types';
+import type { Design, SimulationState, Constraint, OperationEvent } from '../types';
 import type { ExperimentDefinition, PhysicalCheckpoint } from '../experiment/types';
 import type { billOfEquipment } from '../analysis/reports';
 import type { experimentRecoveryReport } from '../experiment/report';
@@ -7,14 +7,19 @@ import type { disturbanceFootprints } from '../experiment/definition';
 export const DECISION_VERSION = 'decision-campaign-1' as const;
 export const DECISION_QUALIFIER = 'Simulated, design-stage prototype; physical validation pending.';
 export const DECISION_LIMITS = Object.freeze({ candidates:12, scenarios:5, sensitivities:9, runs:540, modulesPerCandidate:12, horizonS:120, concurrency:2, traceSamples:160, bytes:64*1024*1024, moduleSteps:250_000 });
-export type DecisionFixture = 'transfer'|'no-benefit-bus'|'no-benefit-source'|'nominal'|'sizing'|'sensitivity';
+export type DecisionFixture = 'transfer'|'no-benefit-bus'|'no-benefit-source'|'nominal'|'sizing'|'sensitivity'|'campus';
 export type ObjectiveMode = 'minimum-included-cost'|'maximum-passing-workload';
 export type BudgetBasis = 'central'|'upper-bound';
 export interface DecisionObjective { mode:ObjectiveMode; unit:'USD'|'accelerators'; direction:'ascending'|'descending'; fixedWorkload:number|null; supplyCeilingW:number|null; budgetUSD:number|null; budgetBasis:BudgetBasis; rankingCostBasis:BudgetBasis; tieRule:'within-tolerance-shared-rank-then-stable-id'; }
 export interface DecisionRequirements { nominalUnmetAcceleratorS:number; faultUnmetAcceleratorS:number; totalInterruptionS:number; thermalViolationS:number; recoveryConfirmationDeadlineS:number; recoveryDwellS:number; timeOrigin:'absolute-evaluation-time'; }
 export interface DecisionCandidate { id:string; label:string; design:Design; physicalIdentity:string; specificationIdentity:string; workload:number; topology:string; controllerPolicy:string; }
-export interface DecisionScenario { id:string; label:string; kind:'nominal'|'eligible-feeder'|'receiving-bus'|'common-source'|'thermal'; durationS:number; disturbanceTimeS:number|null; initialMode:'cold'; settling:'not-requested'; }
-export interface DecisionSensitivity { id:string; label:string; parameter:'central'|'idleFraction'|'exchangerUAWPerK'|'foulingResistanceKPerW'|'unitCostScale'; value:number|null; evidence:'exploratory-assumption'; }
+export interface DecisionScenario { id:string; label:string; kind:'nominal'|'eligible-feeder'|'receiving-bus'|'common-source'|'thermal'|'shared-core'|'sequential'; disturbances?: OperationEvent[]; durationS:number; disturbanceTimeS:number|null; initialMode:'cold'; settling:'not-requested'; }
+export type DecisionSensitivity = {
+  id: string; label: string; evidence: 'exploratory-assumption';
+} & (
+  | { parameter: 'central' | 'idleFraction' | 'exchangerUAWPerK' | 'foulingResistanceKPerW' | 'unitCostScale'; value: number | null }
+  | { parameter: 'joint-thermal'; value: null; idleFraction: number; exchangerUAWPerK: number }
+);
 export interface DecisionCampaign { version:typeof DECISION_VERSION; id:string; name:string; fixture:DecisionFixture; qualifier:typeof DECISION_QUALIFIER; objective:DecisionObjective; requirements:DecisionRequirements; candidates:DecisionCandidate[]; scenarios:DecisionScenario[]; sensitivities:DecisionSensitivity[]; tolerances:{ seconds:number; acceleratorSeconds:number; watts:number; USD:number; accelerators:number; kelvin:number; nearBindingFraction:number }; versions:{ solver:string; metrics:string; schema:number; decision:string }; execution:{ concurrency:1|2; integrationStepS:1|0.5|0.25|0.125; traceSamples:number; maxModuleSteps:number }; costPolicy:{ currency:'USD'; equipmentScaleLower:number; equipmentScaleCentral:number; equipmentScaleUpper:number; authority:'billOfEquipment'; installation:'20%-of-equipment'; contingency:'25%-of-equipment-plus-installation' }; exclusions:string[]; sensitivityNote:string; }
 export interface PlannedDecisionRun { id:string; candidateId:string; scenarioId:string; sensitivityId:string; baselineId:string|null; design:Design; definition:ExperimentDefinition; initialState:PhysicalCheckpoint; initialStateIdentity:string; footprints:ReturnType<typeof disturbanceFootprints>; }
 export interface DecisionPlan { campaignIdentity:string; candidates:number; scenarios:number; sensitivities:number; totalRuns:number; sharedBaselines:number; estimatedModuleSteps:number; runs:PlannedDecisionRun[]; }
