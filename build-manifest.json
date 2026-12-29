@@ -7,39 +7,39 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
-      "path": "assets/GLTFLoader-CDHmCtWP.js",
+      "path": "assets/GLTFLoader-CDp7rwMj.js",
       "bytes": 45225,
-      "sha256": "786a0aecfd32480d0c65cf7838bc856519e77476817b89e4bff77319c1becdd6"
+      "sha256": "e9a23be48bc3d4171648ae8add3461f2f2097faa8ad67bfd44fb1cb2d48e34a5"
     },
     {
-      "path": "assets/index-D7Sw2blI.js",
-      "bytes": 824163,
-      "sha256": "814d56ad780e327bcfea0945de941880890ff48616a619e40976832ede6a0f64"
+      "path": "assets/index-BzorlM2C.js",
+      "bytes": 830565,
+      "sha256": "6c030519853642949221f3eda3c320fb74d56ab429441a15761b321723a49344"
     },
     {
-      "path": "assets/index-iusuYgV7.css",
-      "bytes": 251887,
-      "sha256": "2ef154ede9fc37747895cd66f0060dec5fde4efe6bc7ef05be887934edb54f6a"
+      "path": "assets/index-COZF47EX.css",
+      "bytes": 277181,
+      "sha256": "239ddff046943b72388826f843046b299d8fcee71e6629deec15fb330e9e4a73"
     },
     {
-      "path": "assets/OrbitControls-D3Rf2Hqm.js",
+      "path": "assets/OrbitControls-lJtWH7Gx.js",
       "bytes": 934646,
-      "sha256": "e8312157e0ba27928ec8f78b04a06455c12e03fa244131b8b1c4034015e45daa"
+      "sha256": "3eb10be44d7eedb10d5b2e35cc7555b2cba3c91717dc6a9ccb465bc68a8da39c"
     },
     {
-      "path": "assets/Scene-DrMOkKaV.js",
+      "path": "assets/Scene-DFzhGz2n.js",
       "bytes": 16470,
-      "sha256": "c83ee108dfa589c97ca9bf95d245a8bac1c43e0b49ca1f50eaa106a4c50ddf3c"
+      "sha256": "2ee6e11ee4e3b8447f35988fd2a372f0dbf175145f98b2b8e8dfd544ac31503b"
     },
     {
-      "path": "assets/TwinScene-ClMv-tVf.js",
-      "bytes": 94261,
-      "sha256": "20c0bc33b0cd2fb61bdde1d3e20af2422b9da98b854d825e08d3893152caeed9"
+      "path": "assets/TwinScene-ClV76bO5.js",
+      "bytes": 96554,
+      "sha256": "af0b2d2256644c75e076fb1f8a62be4575b82d5601058c1178800a2038f835e5"
     },
     {
-      "path": "assets/TwinScene-TT1jYu4C.css",
-      "bytes": 7672,
-      "sha256": "26731e18276194233699bb5b92043318bf71aa04b71a8f89d56073a75067e571"
+      "path": "assets/TwinScene-DNAGWIIE.css",
+      "bytes": 7611,
+      "sha256": "693f255ea3b56f41746a29747122072f329d16ef1117d7f170b8a3628e2d4b11"
     },
     {
       "path": "assets/worker-DEzDetim.js",
@@ -198,13 +198,13 @@
     },
     {
       "path": "favicon.svg",
-      "bytes": 285,
-      "sha256": "8563208d639c29cfd6f973c7f74b0cf11140afa0a4897a97ecb0073bd7a7a820"
+      "bytes": 346,
+      "sha256": "e47c15b89e9b826e91eea5a470a49557e98bdde223bf9dded671395fb03cd40a"
     },
     {
       "path": "index.html",
       "bytes": 1234,
-      "sha256": "519bae215b19375733624915d633006c5afa3cbb1816897a3c3e6474bcf44480"
+      "sha256": "3e23dbca5032fa57aa8534f69093af70cbfeb84f91d41c002d6930043b73d4b4"
     },
     {
       "path": "samples/calibration-generated.json",
