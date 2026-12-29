@@ -307,3 +307,83 @@ test('#15 compare preserves earlier drafts and loads only their inputs on reques
   await expect(panel(page)).toContainText('Solver 2.3.1');
   expect(await exported(page)).toEqual(current);
 });
+
+test('#16 compares both campus designs in real workers and reopens the evaluated matrix', async ({page}, info) => {
+  // The campus worker pool has its own 120 s campaign deadline.
+  test.setTimeout(165_000);
+  const observed = observe(page);
+  await setup(page);
+  const project = () => download(page, () => withVisibleControl(page, page.getByLabel('Export artifact', {exact:true}), control => control.selectOption('project')));
+  const before = await project();
+  await page.getByLabel('Decision fixture', {exact:true}).selectOption('campus');
+  const coverage = page.getByTestId('decision-coverage');
+  await expect(coverage).toHaveAttribute('data-planned','20');
+  await expect(panel(page)).toContainText('5,128 accelerators');
+  await expect(panel(page)).toContainText('600 s cold thermal observation');
+  await expect(page.getByLabel('Decision assumption cases')).toBeDisabled();
+  await withVisibleControl(page,button(page,'Start decision campaign'), control => control.click());
+  await expect(coverage).toHaveAttribute('data-status','completed',{timeout:125_000});
+  const result = await exported(page);
+  expect(result.campaign.id).toBe('campus-transfer-5128-v1');
+  expect(result.result.coverage).toEqual({planned:20,completed:20,fullyEvaluatedCandidates:2});
+  expect(result.result.ranking.winnerIds).toEqual(['transfer-5128']);
+  expect(await project()).toEqual(before);
+  const summary = page.getByRole('region',{name:'Campus transfer comparison'});
+  await expect(summary).toContainText('$120,000');
+  await expect(summary).toContainText('12.375 s and 45 s');
+  for (const [scenario, values] of [
+    ['eligible-feeder', ['80','19','61']],
+    ['shared-core', ['51,280','51,280','0']],
+    ['sequential', ['51,360','51,299','61']],
+  ] as const) await expect(page.getByTestId('campus-'+scenario).locator('td')).toHaveText([...values]);
+  await summary.getByText('Peak power and temperatures over 600 s').click();
+  await expect(summary).toContainText('7,218,401.354 W upstream');
+  await summary.getByRole('button',{name:'Joint stress'}).click();
+  await expect(summary).toContainText('7,380,235.985 W upstream');
+  await expect(summary).toContainText('40% idle power');
+  await expect(page.getByTestId('campus-sequential').locator('td')).toHaveText(['51,360','51,299','61']);
+
+  await withVisibleControl(page,page.getByTestId('decision-row-transfer-5128').getByRole('button',{name:'Inspect candidate'}), control => control.click());
+  await withVisibleControl(page,page.getByLabel('Decision scenario',{exact:true}), control => control.selectOption('sequential'));
+  await expect(page.getByTestId('decision-run-explanation')).toContainText('51,299');
+  await expect(button(page,'Load selected candidate')).toBeEnabled();
+  await page.getByLabel('Decision fixture',{exact:true}).selectOption('nominal');
+  await expect(page.getByTestId('decision-stale')).toContainText('inputs changed');
+  expect((await exported(page)).result).toEqual(result.result);
+  await withVisibleControl(page,page.getByLabel('Import decision campaign',{exact:true}),control=>control.setInputFiles({
+    name:'campus.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(result)),
+  }));
+  await expect(page.getByTestId('decision-reproduction')).toContainText('Imported supplied evidence');
+  await expect(page.getByLabel('Decision fixture',{exact:true})).toHaveValue('campus');
+  await expect(page.getByTestId('decision-stale')).toHaveCount(0);
+  await expect(page.getByTestId('campus-eligible-feeder').locator('td')).toHaveText(['80','19','61']);
+  await expect(button(page,'Recompute imported campaign')).toBeEnabled();
+  await evidence(info,'campus-paired-results',{coverage:result.result.coverage,ranking:result.result.ranking},observed);
+});
+
+test('#16 cancellation and tighter limits show no campus winner on a phone', async ({page},info) => {
+  test.setTimeout(165_000);
+  const observed = observe(page);
+  await page.setViewportSize({width:390,height:844});
+  await setup(page);
+  await page.getByLabel('Decision fixture',{exact:true}).selectOption('campus');
+  const coverage = page.getByTestId('decision-coverage');
+  const start = () => withVisibleControl(page,button(page,'Start decision campaign'),control => control.click());
+  await start();
+  await withVisibleControl(page,button(page,'Cancel decision campaign'),control => control.click());
+  await expect(coverage).toHaveAttribute('data-status','cancelled');
+  const cancelled = await exported(page);
+  expect(cancelled.result.ranking).toMatchObject({scopeComplete:false,winnerIds:[]});
+  await withVisibleControl(page,page.getByLabel('Decision fault unmet accelerator seconds'),control => control.fill('51280'));
+  await withVisibleControl(page,page.getByLabel('Decision interruption seconds'),control => control.fill('10'));
+  await start();
+  await expect(coverage).toHaveAttribute('data-status','completed',{timeout:125_000});
+  await expect(page.getByTestId('decision-recommendation')).toHaveAttribute('data-ranking-status','no-feasible-evaluated-candidate');
+  const summary=page.getByRole('region',{name:'Campus transfer comparison'});
+  await expect(summary).toContainText('51,299');
+  expect(await summary.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  const strict=await exported(page);
+  expect(strict.result.coverage.completed).toBe(20);
+  expect(strict.result.ranking.winnerIds).toEqual([]);
+  await evidence(info,'campus-limits',{cancelled:cancelled.result.coverage,strict:strict.result.ranking},observed);
+});

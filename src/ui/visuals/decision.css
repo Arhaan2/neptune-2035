@@ -186,3 +186,74 @@
   .twin-app .decision-panel .decision-heading > p { max-width: none; }
   .twin-app .decision-panel .twin-actions > :is(button, label) { width: 100%; }
 }
+
+/* Keep the engineering comparison in view on a narrow inspector. */
+@container decision (min-width: 46.01rem) {
+  .twin-app .decision-panel .decision-candidates[data-campus='true'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.twin-app .campus-pair {
+  margin-block: 1rem;
+}
+.twin-app .campus-pair .campus-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+.twin-app .campus-pair .campus-switch h3 {
+  margin: 0;
+}
+.twin-app .campus-pair .campus-switch fieldset { border: 0; margin: 0; padding: 0; }
+.twin-app .campus-pair .campus-switch button {
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  padding: 0;
+  margin-inline-end: 1rem;
+  background: transparent;
+  color: var(--blue-hour-secondary);
+  min-height: 44px;
+}
+.twin-app .campus-pair .campus-switch button[aria-pressed='true'] {
+  color: var(--blue-hour-text);
+  border-bottom-color: var(--blue-hour-focus);
+}
+.twin-app .campus-pair :is(p, caption, small) {
+  text-align: left;
+  color: var(--blue-hour-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  margin: 0.25rem 0;
+}
+.twin-app .campus-pair table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-block: 0.5rem;
+  font-size: 0.875rem;
+}
+.twin-app .campus-pair table :is(th, td) {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  border-bottom: 1px solid var(--blue-hour-border);
+  background: transparent;
+  padding: 0.5rem 0.25rem;
+}
+.twin-app .campus-pair table :is(th, td):first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.twin-app .campus-pair table :is(th, td):last-child {
+  padding-right: 0;
+  font-weight: 600;
+}
+.twin-app .campus-pair small { margin-left: 0.5rem; }
+@container decision (max-width: 32rem) {
+  .twin-app .campus-pair table { font-size: 0.75rem; }
+  .twin-app .campus-pair small { display: block; margin: 0; }
+  .twin-app .campus-pair table :is(th, td) { padding-inline: 0.1875rem; }
+  .twin-app .campus-pair th:first-child { overflow-wrap: anywhere; }
+}

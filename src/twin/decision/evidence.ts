@@ -1,8 +1,10 @@
 import { identity, keys, preflightJSON, record, safeJSON, string, validateStructure } from '../persistence/structure';
 import { validateState } from '../persistence/state';
+import { CONTRACT } from '../persistence/limits';
 import { validateExperimentDefinition } from '../experiment/definition';
 import { finiteNumber } from '../safety';
 import { experimentRecoveryReport } from '../experiment/report';
+import { campusReport } from './campus';
 import { constraints } from '../analysis/reports';
 import { summarize } from '../engine/simulation';
 import { validateDecisionCampaign, decisionCampaignIdentity, deriveDecisionInputs } from './contract';
@@ -31,6 +33,26 @@ export function validateDecisionResult(campaign:DecisionCampaign,value:unknown):
     else if(run.status==='completed')throw Error('Completed run cannot omit whole-run metrics.');
     if(run.peakSupply!==null){record(run.peakSupply,'peak supply');keys(run.peakSupply,['value','timeS','assetId','samples'],'peak supply');finiteNumber(run.peakSupply.value,'peak upstream supply',{min:0,max:10e9});finiteNumber(run.peakSupply.timeS,'peak time',{min:0,max:definition.definition.durationS});finiteNumber(run.peakSupply.samples,'dispatch observations',{min:1,max:100000,integer:true});if(run.peakSupply.assetId!=='shore/grid')throw Error('Supply peak must refer to upstream grid.');}
     else if(run.status==='completed')throw Error('Completed evidence cannot omit canonical upstream observations.');
+    if (campaign.fixture === 'campus' && run.state?.experiment) {
+      const { metrics } = run.state.experiment;
+      if (metrics.trace.length > campaign.execution.traceSamples)
+        throw Error('Campus trace exceeds its declared sample budget.');
+      if (run.status === 'completed') {
+        // validateState binds elapsed time to the requested duration and
+        // committed intervals to the step grid including transfer splits.
+        // Every chunk observes its start, then each interval and its end.
+        const chunks = Math.ceil(definition.definition.durationS / CONTRACT.maxChunkS);
+        if (run.peakSupply!.samples !== 1 + chunks + 2 * metrics.committedIntervals)
+          throw Error('Campus peak supply requires every interval and boundary observation.');
+        // Chart collection coalesces repeated chunk boundaries. Its retained
+        // sample count is independent of the peak power observation count.
+        const seen = metrics.committedIntervals + 1;
+        if (metrics.traceSamplesSeen !== seen ||
+            metrics.trace.length !== Math.min(seen, campaign.execution.traceSamples) ||
+            metrics.traceTruncated !== (seen > metrics.trace.length))
+          throw Error('Campus chart coverage differs from the committed intervals or retention policy.');
+      }
+    }
     if(!Array.isArray(run.hardConstraints)||run.hardConstraints.length>16)throw Error('Malformed hard model screens.');
     for(const check of run.hardConstraints){record(check,'hard constraint');keys(check,['id','title','status','detail','assetId'],'hard constraint');for(const field of ['id','title','detail'] as const)string(check[field],`hard constraint ${field}`);if(!['satisfied','violated','unsupported','unassessed'].includes(check.status))throw Error('Invalid model screen status.');}
     if(run.state!==null&&(run.recovery!==null||run.status==='completed')&&identity(run.recovery)!==identity(experimentRecoveryReport(run.state)))throw Error('Recovery report differs from raw whole-run recovery evidence.');
@@ -118,7 +140,7 @@ Equipment ${e.includedCost.equipment} USD; installation ${e.includedCost.install
 | Included scope | Whole quantity | Unit USD | Total USD |
 | --- | ---: | ---: | ---: |
 ${e.includedCost.rows.map(row=>`| ${row.scope} | ${row.count} | ${row.unitUSD} | ${row.totalUSD} |`).join('\n')}`).join('\n\n');
-  return narrative+`
+  return narrative + campusReport(campaign, result) + `
 ## Source and complete portable evidence appendix
 
 Source tree: ${sourceIdentity.sourceTree}. Commit: ${sourceIdentity.commit}. These source identities are supplied by the exporting build; an unrecorded identity is explicitly unknown.

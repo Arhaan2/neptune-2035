@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const argument = key => process.argv.find(value => value.startsWith(`--${key}=`))?.slice(key.length+3);
 const input = argument('input'), fixture = argument('fixture');
-if(Boolean(input) === Boolean(fixture))throw Error('Use exactly one of --input=export.json or --fixture=transfer|nominal|sizing|sensitivity|no-benefit-bus|no-benefit-source.');
+if(Boolean(input) === Boolean(fixture))throw Error('Use exactly one of --input=export.json or --fixture=campus|transfer|nominal|sizing|sensitivity|no-benefit-bus|no-benefit-source.');
 const output = path.resolve(argument('out') ?? 'artifacts/phase-6-reproduction');
 const server = await createServer({root,configFile:false,server:{middlewareMode:true,ws:false},appType:'custom',optimizeDeps:{noDiscovery:true}});
 try {
