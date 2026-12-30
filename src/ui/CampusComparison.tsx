@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CampusCosts } from './CampusCosts';
 import { campusComparison, type DecisionCampaign, type DecisionResult } from '../twin/decision';
 
 const number = (value: number | null | undefined) =>
@@ -6,7 +7,9 @@ const number = (value: number | null | undefined) =>
 const confirmations = (times?: (number | null)[]) =>
   times?.length ? times.map(t => t === null ? 'pending' : number(t) + ' s').join(' and ') : 'unavailable';
 
-export function CampusComparison({ campaign, result }: { campaign: DecisionCampaign; result: DecisionResult }) {
+export function CampusComparison({ campaign, result, onExport }: {
+  campaign: DecisionCampaign; result: DecisionResult; onExport: (json: string) => void;
+}) {
   const [assumption, setAssumption] = useState('central');
   const { rows, additionalIncludedUSD } = campusComparison(campaign, result, assumption);
   const paired = rows.find(row => row.scenario.kind === 'sequential')!;
@@ -38,7 +41,7 @@ export function CampusComparison({ campaign, result }: { campaign: DecisionCampa
     </table>
     <div aria-live="polite">
       {paired.without && paired.withTransfer && <p>Confirmed recovery in the combined case · radial {confirmations(paired.without.confirmationsS)} · transfer {confirmations(paired.withTransfer.confirmationsS)}</p>}
-      {additionalIncludedUSD !== null && <p>Transfer adds <strong>${number(additionalIncludedUSD)}</strong> in estimated equipment, installation and contingency at central prices.</p>}
+      {additionalIncludedUSD !== null && <p>Transfer adds <strong>${number(additionalIncludedUSD)}</strong> in equipment, installation and contingency at the original assumed prices.</p>}
       {result.status !== 'completed' && <p>Coverage is incomplete. A dash indicates unavailable evidence.</p>}
     </div>
     <details>
@@ -47,5 +50,6 @@ export function CampusComparison({ campaign, result }: { campaign: DecisionCampa
       <p>Feeder transfer · {thermalSummary(thermal.withTransfer)}</p>
       <p>Cold start with no faults. These peaks cover the full window. Temperatures may still be changing.</p>
     </details>
+    <CampusCosts campaign={campaign} result={result} assumption={assumption} onExport={onExport} />
   </section>;
 }

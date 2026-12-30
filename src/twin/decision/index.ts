@@ -7,3 +7,4 @@ export * from './runner';
 export * from './worker-client';
 export * from './evidence';
 export * from './campus';
+export * from './campus-costs';

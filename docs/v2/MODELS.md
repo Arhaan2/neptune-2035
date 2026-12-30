@@ -74,6 +74,8 @@ The graph is compiled once per evaluator; reachability and upstream load accumul
 
 `billOfEquipment(design,unitCostScale=1)` uses dated 2026-09-08 assumptions, not vendor quotes. Per-module cooling base USD 575000 includes duty/seawater pumps, HX and CDU; optional standby pumps add USD 25000 each from installed inventory. Per-module electrical base USD 600000 excludes storage, which adds USD 500 per installed kWh from battery asset `energyWh` ratings. This avoids counting either storage or standby pumps twice and preserves the default combined allowances. Compute, racks, platform/hull and networking retain their separately declared assumed allowances. Installation is 20% of equipment and contingency 25% of equipment plus installation. The 0.7–1.5 scenario range is not a statistical confidence interval. Unit-cost scaling applies once to all equipment rows and derived allowances; sizing and exported reports receive the same optional scale. Excluded shore works, permits, mooring, taxes, finance, operations and replacements remain explicitly listed.
 
+The [5,128-accelerator cost study](../CAMPUS-COSTS.md) applies separately versioned price comparators to a completed comparison. It retains the original physical catalog and ranking. Unknown ownership obligations preclude a total or ownership budget verdict.
+
 ## M-HYD: two distinct equivalent hydraulic circuits
 
 Implementation: `src/twin/solvers/hydraulic.ts`. The technical closed loop and once-through seawater circuit are separate. Their only heat coupling is the exchanger. Seawater never circulates through a compute node.
