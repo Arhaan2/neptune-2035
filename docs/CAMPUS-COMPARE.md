@@ -18,7 +18,7 @@ Each fault observation lasts 60 s. Recovery requires five continuous healthy sec
 
 At the default limits only **transfer** qualifies. The radial design exceeds the combined-case limits of 51,304 accelerator-seconds and 13 s of interruption. Tightening them to 51,280 and 10 s makes **neither design feasible**. Changing either field marks earlier results stale until rerun. A complete but infeasible result is distinct from missing coverage. Cancellation, a resource limit or missing required evidence prevents a final campus recommendation.
 
-The assumed included costs are $274,987,500 radial and $275,107,500 with transfer. Additional switchgear costs $80,000 before the existing installation and contingency factors, or **$120,000** included. Pricing omits ownership and site costs. See [#20](https://github.com/Arhaan2/neptune-2035/issues/20) before using it for a financial decision.
+The assumed included costs are $274,987,500 radial and $275,107,500 with transfer. Additional switchgear costs $80,000 before the existing installation and contingency factors, or **$120,000** included. The [separate price and ownership study](CAMPUS-COSTS.md) shows published comparators and five-year partial costs. It leaves the original campaign, budget rules and ranking intact. Full ownership cost remains unknown.
 
 ## Operating assumptions
 

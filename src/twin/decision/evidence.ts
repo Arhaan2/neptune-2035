@@ -4,6 +4,7 @@ import { CONTRACT } from '../persistence/limits';
 import { validateExperimentDefinition } from '../experiment/definition';
 import { finiteNumber } from '../safety';
 import { experimentRecoveryReport } from '../experiment/report';
+import { campusCostReport } from './campus-cost-report';
 import { campusReport } from './campus';
 import { constraints } from '../analysis/reports';
 import { summarize } from '../engine/simulation';
@@ -140,7 +141,7 @@ Equipment ${e.includedCost.equipment} USD; installation ${e.includedCost.install
 | Included scope | Whole quantity | Unit USD | Total USD |
 | --- | ---: | ---: | ---: |
 ${e.includedCost.rows.map(row=>`| ${row.scope} | ${row.count} | ${row.unitUSD} | ${row.totalUSD} |`).join('\n')}`).join('\n\n');
-  return narrative + campusReport(campaign, result) + `
+  return narrative + campusReport(campaign, result) + campusCostReport(campaign, result) + `
 ## Source and complete portable evidence appendix
 
 Source tree: ${sourceIdentity.sourceTree}. Commit: ${sourceIdentity.commit}. These source identities are supplied by the exporting build; an unrecorded identity is explicitly unknown.

@@ -1,8 +1,12 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { advance, initialize } from '../src/twin/engine/simulation';
 import { projectFile, parseProject, restoreProject, serializeProject } from '../src/twin/persistence/project';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  assembleDecisionResult, campusComparison, campusReport, compareReproduction, createDecisionCampaign, decisionCampaignIdentity,
+  assembleDecisionResult, campusComparison, campusReport, campusCostStudy, decisionReport, compareReproduction, createDecisionCampaign, decisionCampaignIdentity,
   exportDecisionCampaign, importDecisionCampaign, planDecisionCampaign, runDecisionCampaign,
   validateDecisionCampaign, type DecisionCampaign, type DecisionResult,
 } from '../src/twin/decision';
@@ -203,5 +207,125 @@ describe('Complete 5,128-accelerator campus comparison', () => {
     const report = campusReport(imported.campaign, imported.result);
     expect(report).toContain('600 s');
     expect(report).toContain('51360 | 51299 | 61');
+  }, 30_000);
+
+it('separates published prices from installed equipment, the budget and saved decision evidence', () => {
+    const before = exportDecisionCampaign(campus, result);
+    const study = campusCostStudy(campus, result)!;
+    expect(study).toMatchObject({
+      version: 'campus-costs-1', priceVersion: 'campus-prices-1', campaignIdentity: result.campaignIdentity,
+      ownershipTotalUSD: null, ownershipBudgetStatus: 'unresolved', ownershipWinner: null,
+    });
+    expect(study.prices).toHaveLength(6);
+    for (const price of [...study.prices, study.electricity]) {
+      expect(price.url).toMatch(/^https:\/\//);
+      expect(price.currency).toBe('USD');
+      expect(price.basis && price.limitations && price.locator && price.unit && price.priceDate).toBeTruthy();
+    }
+    expect(study.gaps).toHaveLength(8);
+    expect(study.gaps.every(g => g.status === 'unknown' && g.amount === null && g.unit && g.date)).toBe(true);
+    expect(study.cases).toHaveLength(24);
+    expect(study.pairs).toHaveLength(12);
+    expect(study.inventory).toHaveLength(4);
+    for (const inventory of study.inventory) {
+      const tied = inventory.candidateId === transfer;
+      expect(inventory.replaced).toHaveLength(tied ? 5 : 2);
+      expect(inventory.retained.reduce((n, r) => n + r.totalUSD, 0)).toBe(22_270_000);
+      expect(inventory.routes).toHaveLength(tied ? 1 : 0);
+      const physical = result.plan.runs.find(r => r.id === inventory.candidateId + ':' + inventory.sensitivityId + ':thermal')!;
+      expect(inventory.resolvedIdentity).toBe(physical.initialState.designIdentity);
+    }
+    const restored = importDecisionCampaign(before);
+    expect(campusCostStudy(restored.campaign, restored.result)).toEqual({ ...study, provenance: 'imported-supplied-evidence' });
+    expect(exportDecisionCampaign(campus, result)).toEqual(before);
+    expect(before).not.toContain('campus-prices-1');
+    expect(campusCostStudy(createDecisionCampaign('transfer'), result)).toBeNull();
+  }, 30_000);
+
+  it('replaces 641 servers, 161 racks and one complete transfer package without stacking allowances', () => {
+    const study = campusCostStudy(campus, result)!;
+    for (const item of study.cases) {
+      const tied = item.candidateId === transfer;
+      expect(item.lines.map(l => l.count)).toEqual([641, 161, tied ? 1 : 0]);
+      expect(item.lines.map(l => l.recordId)).toEqual([item.serverId, 'cabinet', item.switchgearId]);
+      expect(item.lines[0].totalUSD).toBe(item.serverId === 'server-10u' ? 295_654_468.22 : 217_727_335.43);
+      expect(item.lines[1].totalUSD).toBe(273_700);
+      expect(item.equipmentUSD).toBeCloseTo(22_270_000 + item.lines.reduce((sum, line) => sum + line.totalUSD, 0), 2);
+      expect(item.capitalUSD).toBeCloseTo(item.equipmentUSD + item.installationUSD + item.contingencyUSD, 2);
+    }
+    expect(new Set(study.pairs.map(p => p.transferPremiumUSD))).toEqual(new Set([171_872.58, 131_097, 155_415]));
+    expect(campusComparison(campus, result, 'central').additionalIncludedUSD).toBe(120_000);
+  });
+
+  it('uses the complete grid meter, bills annual energy once and discounts the year-three replacement once', () => {
+    const study = campusCostStudy(campus, result)!;
+    const example = study.cases.find(c => c.serverId === 'server-10u' && c.switchgearId === 'automatic'
+      && c.candidateId === transfer && c.sensitivityId === 'central')!;
+    expect(example).toMatchObject({
+      equipmentUSD: 318_312_749.94, installationUSD: 63_662_549.99, contingencyUSD: 95_493_824.98,
+      capitalUSD: 477_469_124.91, energyUSDPerYear: 6_000_830.29, maintenanceUSDPerYear: 117_500,
+      replacementUSD: 125_000, undiscountedUSD: 508_185_776.36, presentValueUSD: 504_066_272.86,
+    });
+    expect(example.flows.map(f => f.amountUSD)).toEqual([
+      477_469_124.91, 6_118_330.29, 6_118_330.29, 6_243_330.29, 6_118_330.29, 6_118_330.29,
+    ]);
+    for (const c of study.cases) {
+      expect(c.energyUSDPerYear).toBe(c.sensitivityId === 'central' ? 6_000_830.29 : 6_135_367.30);
+      expect(c.gridKWhPerYear).toBeCloseTo(c.gridWh * 6 * 8760 / 1000, 6);
+      expect(c.energyUSDPerYear).toBeCloseTo(c.gridKWhPerYear * 0.0949, 2);
+      for (const f of c.flows) expect(f.presentValueUSD).toBeCloseTo(f.amountUSD * (20 / 21) ** f.year, 2);
+    }
+  });
+
+  it('withholds partial estimates on incomplete, missing or inconsistent inputs', () => {
+    expect(campusCostStudy(campus, assembleDecisionResult(campus, result.plan, result.runs.slice(0, 15)))).toBeNull();
+    const copy = structuredClone(result);
+    const meter = copy.runs.find(r => r.scenarioId === 'thermal')!.state!;
+    const wh = meter.gridEnergyWh;
+    meter.gridEnergyWh = Number.NaN;
+    expect(campusCostStudy(campus, copy)).toBeNull();
+    meter.gridEnergyWh = 1;
+    expect(campusCostStudy(campus, copy)).toBeNull();
+    meter.gridEnergyWh = wh;
+    copy.evaluations[0].includedCost.rows.pop();
+    expect(campusCostStudy(campus, copy)).toBeNull();
+    copy.evaluations[0].includedCost.completeWithinIncludedScope = false;
+    expect(campusCostStudy(campus, copy)).toBeNull();
+  });
+
+  it('reports assumptions and source limitations without changing a budget rejection', () => {
+    const capped = createDecisionCampaign('campus', { objective: { budgetUSD: 275_000_000 } });
+    const denied = assembleDecisionResult(capped, planDecisionCampaign(capped), result.runs);
+    expect(denied.ranking.winnerIds).toEqual([]);
+    expect(campusCostStudy(campus, denied)).toBeNull();
+    const study = campusCostStudy(capped, denied)!;
+    expect(study.studyIdentity).not.toBe(campusCostStudy(campus, result)!.studyIdentity);
+    expect(study.ownershipWinner).toBeNull();
+    const report = decisionReport(capped, denied);
+    for (const token of ['Full ownership cost is unknown', '171872.58', 'SWEPA009', 'Table 2.10',
+      'AS-A126GS-TNBR', 'SYS-821GE-TNHR', '151SW-4566', 'mooring', 'insurance', 'residual value', study.studyIdentity])
+      expect(report).toContain(token);
+    expect(denied.ranking.status).toBe('no-feasible-evaluated-candidate');
+  }, 30_000);
+
+  it('audits exported prices and yearly cash flows independently and detects a one-cent change', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'neptune-prices-'));
+    try {
+      writeFileSync(join(dir, 'campaign.json'), exportDecisionCampaign(campus, result));
+      const prices = campusCostStudy(campus, result)!;
+      const audit = () => {
+        writeFileSync(join(dir, 'campus-costs.json'), JSON.stringify(prices));
+        return spawnSync(process.execPath, ['scripts/check-campus-costs.mjs', '--dir=' + dir], {encoding:'utf8'});
+      };
+      const clean = audit();
+      expect(clean.status, clean.stderr).toBe(0);
+      expect(JSON.parse(clean.stdout)).toMatchObject({status:'PASS', cases:24, cashFlows:144});
+      prices.pairs[0].transferPremiumUSD += 0.01;
+      const changed = audit();
+      expect(changed.status).toBe(1);
+      expect(changed.stderr).toContain('premium');
+    } finally {
+      rmSync(dir, {recursive:true, force:true});
+    }
   }, 30_000);
 });

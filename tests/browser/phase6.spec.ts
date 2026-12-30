@@ -373,6 +373,7 @@ test('#16 cancellation and tighter limits show no campus winner on a phone', asy
   await withVisibleControl(page,button(page,'Cancel decision campaign'),control => control.click());
   await expect(coverage).toHaveAttribute('data-status','cancelled');
   const cancelled = await exported(page);
+  await expect(button(page, 'Export cost study')).toHaveCount(0);
   expect(cancelled.result.ranking).toMatchObject({scopeComplete:false,winnerIds:[]});
   await withVisibleControl(page,page.getByLabel('Decision fault unmet accelerator seconds'),control => control.fill('51280'));
   await withVisibleControl(page,page.getByLabel('Decision interruption seconds'),control => control.fill('10'));
@@ -386,4 +387,47 @@ test('#16 cancellation and tighter limits show no campus winner on a phone', asy
   expect(strict.result.coverage.completed).toBe(20);
   expect(strict.result.ranking.winnerIds).toEqual([]);
   await evidence(info,'campus-limits',{cancelled:cancelled.result.coverage,strict:strict.result.ranking},observed);
+});
+
+test('#20 compares published price cases without changing the saved project or campaign', async ({ page }, info) => {
+  test.setTimeout(165_000);
+  const observed = observe(page);
+  await setup(page);
+  const project = () => download(page, () => withVisibleControl(page, page.getByLabel('Export artifact', {exact:true}), control => control.selectOption('project')));
+  const original = await project();
+  const costs = page.getByRole('region', { name: 'Campus ownership costs' });
+  await expect(costs).toHaveCount(0);
+  await page.getByLabel('Decision fixture', {exact:true}).selectOption('campus');
+  await withVisibleControl(page, button(page, 'Start decision campaign'), control => control.click());
+  await expect(page.getByTestId('decision-coverage')).toHaveAttribute('data-status', 'completed', {timeout:125_000});
+  const before = await exported(page);
+  await expect(costs).toContainText('Full ownership cost is unknown');
+  await expect(costs).toContainText('$171,872.58');
+  await expect(costs).toContainText('$477,469,124.91');
+  await expect(costs).toContainText('$6,000,830.29');
+  await costs.getByText('Inventory and price sources', { exact:true }).click();
+  await expect(costs.getByRole('link', { name:'S&C 56453R1-A10C19Y2Y4Y6' })).toHaveAttribute('href', /jea\.com.+page=25/);
+  await expect(costs).toContainText('flood-prone');
+  await page.setViewportSize({width:390, height:844});
+  await costs.getByLabel('Server starting price').selectOption('server-8u');
+  await costs.getByLabel('Switchgear bid').selectOption('mild');
+  await expect(costs).toContainText('$131,097.00');
+  await expect(costs).toContainText('$360,537,650.15');
+  await expect(costs.getByRole('link',{name:'SYS-821GE-TNHR'})).toBeVisible();
+  await costs.getByLabel('Switchgear bid').selectOption('stainless');
+  await expect(costs).toContainText('$155,415.00');
+  await costs.getByText('Energy, recurring costs and exclusions', {exact:true}).click();
+  await expect(costs.getByText(/mooring/)).toBeVisible();
+  await expect(costs.getByRole('link',{name:/Electric Power Annual/})).toBeVisible();
+  await page.getByRole('button', {name:'Joint stress',exact:true}).click();
+  await expect(costs).toContainText('$6,135,367.30');
+  expect(await costs.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  const study = await download(page, () => withVisibleControl(page, button(page,'Export cost study'), control => control.click()));
+  expect(study).toMatchObject({ version:'campus-costs-1', campaignIdentity:before.result.campaignIdentity,
+    ownershipBudgetStatus:'unresolved', ownershipWinner:null, ownershipTotalUSD:null });
+  expect(study.cases).toHaveLength(24);
+  expect(study.prices).toHaveLength(6);
+  expect(await exported(page)).toEqual(before);
+  expect(await project()).toEqual(original);
+  await evidence(info, 'campus-ownership', { study:study.studyIdentity, cases:study.cases.length }, observed);
 });

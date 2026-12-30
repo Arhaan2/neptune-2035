@@ -183,6 +183,7 @@ export function DecisionPanel({hidden, activeDesign, state, busy, onLoad, onRun,
           <span>Gen III · 5,128 accelerators · 5 modules · 80% utilization · 30 MW · no storage</span>
           <span>Radial supply and feeder transfer share a cluster core. Each design runs four 60 s cases and a 600 s cold thermal observation.</span>
           <span>Nominal, feeder loss at 5–15 s, core loss at 30–40 s, then both outages in sequence. Temperatures may still be changing at 600 s.</span>
+          <span>After the run, compare published equipment prices and five years of partial costs. Budget and ranking use assumed capital only.</span>
         </> : <span>{scenarioSummary(campaign.scenarios)}</span>}
       </p>
     </section>
@@ -205,6 +206,7 @@ export function DecisionPanel({hidden, activeDesign, state, busy, onLoad, onRun,
         <strong>{stale ? 'Historical result — inputs changed' : result.ranking.status.replaceAll('-', ' ')}</strong>
         <p>{result.provenance === 'imported-supplied-evidence' && 'Imported supplied evidence. '}
           {evidenceCampaign.objective.mode === 'minimum-included-cost' ? 'Lowest included cost' : 'Largest passing requested workload'} across {result.plan.candidates} declared candidates and {result.plan.scenarios} {result.plan.scenarios === 1 ? 'scenario' : 'scenarios'}.
+          {evidenceCampaign.fixture === 'campus' && ' Based on assumed capital only. Full ownership cost remains unknown.'}
           {!result.ranking.scopeComplete && ' Evaluation is incomplete. Any preferred candidates are provisional within completed coverage.'}
         </p>
         {result.ranking.winnerIds.length ? <p className="decision-preferred">
@@ -226,6 +228,7 @@ export function DecisionPanel({hidden, activeDesign, state, busy, onLoad, onRun,
       </div>
       {evidenceCampaign.fixture === 'campus' && !running && <CampusComparison
         key={result.campaignIdentity} campaign={evidenceCampaign} result={result}
+        onExport={text => download('neptune-campus-costs.json', text)}
       />}
       <div className="decision-walkthrough">
         <div className="twin-actions"><button disabled={running || busy || !preparedWalkthrough} onClick={() => {try{onWalkthrough(evidenceCampaign,result);setProblem('');}catch(error){setProblem(String(error));}}}>Start result walkthrough</button></div>
